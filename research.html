@@ -1,0 +1,61 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VSK Research · Elkem ASA</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f2;color:#103b33;font:15px/1.55 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;font-variant-numeric:tabular-nums}
+nav,main,footer{width:min(1080px,92%);margin:auto}nav,.row,.tabs,form{display:flex;align-items:center;gap:14px}nav,.row{justify-content:space-between;flex-wrap:wrap}header{background:#fffef9;border-bottom:1px solid #dfe7df}nav{padding:18px 0}a{color:#176451;text-underline-offset:4px}nav a{text-decoration:none}nav b{font-size:21px;letter-spacing:-1px}form{gap:6px}input,button{font:inherit;color:inherit;accent-color:#14705b;cursor:pointer}input[type=search],button{padding:9px 15px;border-radius:9px;border:1px solid #ccd9d4;background:white}input[type=search]{width:min(54vw,245px);cursor:text}button[aria-pressed=true],form button,button:hover{background:#124b40;color:white;border-color:#124b40}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(36px,5vw,56px);letter-spacing:-.06em;line-height:1.2}h2{font-size:23px;letter-spacing:-.04em}small,.muted,footer{color:#506b62;font-size:13px}small{font:600 11px/1.5 monospace;letter-spacing:1.2px;text-transform:uppercase}.intro{padding:36px 0 24px}.intro p{margin-top:7px}.tabs{gap:5px}.tabs button{font-size:13px}.grid,.stats{display:grid;grid-template-columns:1fr 1fr;gap:16px}.stats{grid-template-columns:repeat(4,1fr);margin-bottom:16px}
+article,section{padding:22px;background:#fff;border-radius:16px;border:1px solid #dde5de;min-width:0}
+strong{display:block;font-size:32px;letter-spacing:-.045em;font-weight:550}article:first-child,.dark{background:#103e34;color:#f1fff8}.dark small,.dark .muted,article:first-child small,article:first-child .muted{color:#bcdcd0}
+table{border-collapse:collapse;width:100%;font-size:14px;margin:16px 0}td,th{padding:10px 4px;text-align:right;border-bottom:1px solid #e1e9e3}td:first-child,th:first-child{text-align:left}th{font-size:12px;color:#546b65}section p{margin-top:10px}
+.bar{margin:21px 0}.bar i{display:block;height:9px;border-radius:3px;background:#10735b;margin:6px 0}.bar i:last-child{background:#b7cfc5}.valuation{margin-top:16px}.valuation .grid{margin-top:20px}.dark{padding:22px;border-radius:12px}.dark strong{font-size:44px}label{display:block;margin:10px 0}output{float:right;font-weight:600}input[type=range]{display:block;width:100%;margin:10px 0}.scroll{overflow:auto}td.active{outline:2px solid #1b745d;outline-offset:-2px;font-weight:bold}details{margin-top:18px}summary{cursor:pointer;font-weight:600}footer{padding:26px 0 46px}footer a{display:inline-block;margin-right:15px}#msg:not(:empty){padding:14px;background:#fff4da;margin-top:14px;border-radius:8px}
+@media(max-width:780px){.stats{grid-template-columns:1fr 1fr}.grid{grid-template-columns:1fr}article,section{padding:15px}.stats,.grid{gap:10px}strong{font-size:26px}nav{gap:8px}td,th{font-size:12px}small{font-size:10px}.intro{padding:22px 0 16px}}
+</style>
+<header><nav><a href="./#home"><b>VSKBank</b> &nbsp; / &nbsp; Research</a><form id="search"><input type="search" id="query" aria-label="Company or ticker" placeholder="Elkem or ELK.OL" required><button>Search</button></form></nav></header>
+<main><div id="msg" role="status"></div>
+<div class="intro row"><div><small>Oslo Børs &nbsp; / &nbsp; ELK &nbsp; · &nbsp; Materials</small><h1>Elkem ASA</h1><p class="muted">Q3 2026 &nbsp; · &nbsp; Published 29 October 2026 &nbsp; · &nbsp; NOK million</p></div>
+<div class="tabs"><button id="quarter" aria-pressed="true">Quarter</button><button id="ytd" aria-pressed="false">Year to date</button><a href="https://mb.cision.com/Main/16930/4417008/4344420.pdf#page=3" target="_blank" rel="noopener">Report ↗</a></div></div>
+<div id="stats" class="stats"></div>
+<div class="grid"><section><h2>Reported figures</h2><div class="scroll" id="figures"></div><p class="muted">Elkem Q3 report, p. 3 · Unaudited. EBIT is before other items and hedge adjustments. Debt is measured at period end.</p></section>
+<section><h2>Operating performance</h2><p class="muted" id="legend"></p><div id="bars"></div><p id="insight"></p><p class="muted">The company attributed pressure on silicon earnings to weak silicon and ferrosilicon prices. See p. 4.</p></section></div>
+<section class="valuation"><div class="row"><h2>Valuation lab</h2><button id="reset">Reset assumptions</button></div>
+<p class="muted">Illustrative five-year DCF · Based on the 12 months to September 2026. Adjust the assumptions to see how the estimate changes.</p>
+<div class="grid"><div id="controls"></div><div class="dark" aria-live="polite"><small>Model value per share · NOK</small><strong id="price"></strong><div id="bridge"></div><p class="muted" id="warning"></p></div></div>
+<div class="grid"><div><h3>Forecast cash flows</h3><div class="scroll" id="forecast"></div></div><div><h3>Value per share · NOK</h3><p class="muted">Rows show WACC. Columns show terminal growth.</p><div id="matrix" class="scroll"></div></div></div>
+<details><summary>Model assumptions and limitations</summary><p>Trailing operating income = 14,966 + 10,956 − 11,368 = 14,554. Trailing EBIT = 1,685 + 713 − 1,382 = 1,016. The initial margin is rounded to 7%. The other starting assumptions are illustrative.</p><p>FCFF = operating income × EBIT margin × (1 − tax rate) × (1 − reinvestment rate). Reinvestment includes net capital spending and changes in working capital. Terminal value = year 5 FCFF × (1 + terminal growth) / (WACC − terminal growth). Cash flows are discounted at year end.</p><p>Equity is estimated by subtracting net interest-bearing debt of NOK 6,459m. The share count is 367.769508m registered shares as of 8 June 2026. No separate adjustments for minority interests, non-operating assets or dilution. Negative equity estimates are floored at zero per share.</p></details>
+</section>
+<footer><b>Coverage · Elkem only</b> &nbsp; Manual snapshot. No live prices or automatic filings feed. Educational model, not investment advice.<p><a href="https://www.elkem.com/investor/reports-and-presentations/">Elkem investor relations ↗</a><a href="https://mb.cision.com/Main/16930/4417008/4344420.pdf#page=3">Q3 financials ↗</a><a href="https://live.euronext.com/en/products/equities/company-news/2026-06-08-elkem-asa-new-share-capital-registered">Share capital ↗</a><a href="./">Back to VSKBank</a></p></footer></main>
+<script>
+const $=id=>document.getElementById(id),fmt=(n,d=0)=>n.toLocaleString('en-GB',{minimumFractionDigits:d,maximumFractionDigits:d});
+const rows=[['Operating income',3587,3675,10956,11368],['EBITDA',554,646,1393,2014],['EBIT',312,435,713,1382],['Operating cash flow',421,293,1368,717],['Net debt',6459,9510,6459,9510],['EBITDA margin',15,18,13,18],['Equity ratio',45,50,45,50]];
+function table(head,body){return '<table><thead><tr>'+head.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+body.map(r=>'<tr>'+r.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table>'}
+function period(i){
+ const q=i===1?'Q3':'9M',change=r=>fmt((r[i]/r[i+1]-1)*100,1)+'%',v=r=>fmt(r[i])+(rows.indexOf(r)>4?'%':'');
+ $('quarter').setAttribute('aria-pressed',i===1);$('ytd').setAttribute('aria-pressed',i===3);
+ $('stats').innerHTML=[0,1,3,4].map(k=>rows[k]).map(r=>'<article><small>'+r[0]+'</small><strong>'+v(r)+'</strong><span class="muted">'+change(r)+' YoY</span></article>').join('');
+ $('figures').innerHTML=table(['NOK m',q+' 2026',q+' 2025'],rows.map((r,k)=>[r[0],v(r),fmt(r[i+1])+(k>4?'%':'')]));
+ $('legend').textContent=q+' 2026 in dark green · '+q+' 2025 in light green. Each pair uses its own scale.';
+ $('bars').innerHTML=rows.slice(1,4).map(r=>'<div class="bar"><div class="row">'+r[0]+'<b>'+change(r)+'</b></div>'+[i,i+1].map(j=>'<i style="width:'+100*r[j]/Math.max(r[i],r[i+1])+'%"></i>').join('')+'</div>').join('');
+ $('insight').textContent='EBITDA fell faster than operating income. The reported margin declined from '+rows[5][i+1]+'% to '+rows[5][i]+'%, while operating cash flow rose by NOK '+fmt(rows[3][i]-rows[3][i+1])+'m.';
+}
+const params=[['Annual growth',-8,12,3],['EBIT margin',1,20,7],['WACC',5,16,9],['Terminal growth',-2,4,2],['Tax rate',0,40,22],['Reinvestment rate',0,80,25]];
+function model([g,m,w,t,tax,re]){
+ const flows=Array.from({length:5},(_,i)=>{const sales=14554*(1+g)**(i+1),fcff=sales*m*(1-tax)*(1-re);return [i+1,sales,fcff,fcff/(1+w)**(i+1)]});
+ const tv=flows[4][3]*(1+t)/(w-t),ev=tv+flows.reduce((s,f)=>s+f[3],0);
+ return {flows,tv,ev,price:Math.max(0,(ev-6459)/367.769508)}
+}
+function update(){
+ const a=params.map((p,i)=>{const v=Number($('p'+i).value);$('o'+i).textContent=fmt(v,1)+'%';return v/100});
+ const r=model(a);
+ $('price').textContent=fmt(r.price,2);
+ $('bridge').innerHTML=[['Enterprise value',r.ev],['Less net debt',6459],['Equity before floor',r.ev-6459]].map(([n,v])=>'<div class="row">'+n+'<b>'+fmt(v)+'</b></div>').join('');
+ $('warning').textContent=fmt(100*r.tv/r.ev,1)+'% of enterprise value comes from the terminal value.'+(r.price===0?' Debt exceeds estimated enterprise value.':'');
+ $('forecast').innerHTML=table(['Year','Income','FCFF','PV'],r.flows.map(f=>f.map(n=>fmt(n))));
+ const shifts=[-.005,0,.005];
+ $('matrix').innerHTML=table(['WACC / g',...shifts.map(d=>fmt(100*(a[3]+d),1)+'%')],shifts.map(dw=>[fmt(100*(a[2]+dw),1)+'%',...shifts.map(dt=>fmt(model([a[0],a[1],a[2]+dw,a[3]+dt,a[4],a[5]]).price,2))]));
+ $('matrix').querySelector('tbody tr:nth-child(2) td:nth-child(3)').className='active';
+}
+function reset(){$('controls').innerHTML=params.map(([n,min,max,v],i)=>'<label>'+n+'<output id="o'+i+'"></output><input aria-label="'+n+'" type="range" min="'+min+'" max="'+max+'" step="0.5" value="'+v+'" id="p'+i+'"></label>').join('');update()}
+$('quarter').onclick=()=>period(1);$('ytd').onclick=()=>period(3);$('reset').onclick=reset;$('controls').oninput=update;
+$('search').onsubmit=e=>{e.preventDefault();const ok=['ELK','ELK.OL','ELKEM','ELKEM ASA','OSL:ELK'].includes($('query').value.trim().toUpperCase());$('msg').textContent=ok?'Elkem ASA · Q3 2026 loaded.':'No coverage for this ticker yet. The report below is still Elkem ASA.';if(ok)period(1)};
+period(1);reset();
+</script></html>
