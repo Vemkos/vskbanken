@@ -78,7 +78,7 @@ article:first-child,.dark{background:rgba(16,62,52,.96)}
 <div class="intro row"><div><small>Oslo Børs &nbsp; / &nbsp; ELK &nbsp; · &nbsp; Materials</small><h1>Elkem ASA</h1><p class="muted">Q3 2026 &nbsp; · &nbsp; Published 29 October 2026 &nbsp; · &nbsp; NOK million</p></div>
 <div class="tabs"><button id="quarter" aria-pressed="true">Quarter</button><button id="ytd" aria-pressed="false">Year to date</button><a href="https://mb.cision.com/Main/16930/4417008/4344420.pdf#page=3" target="_blank" rel="noopener">Report ↗</a></div></div>
 <section class="signal"><div><small>Model screen</small><strong id="call"></strong></div><div><small>Close · 11 Dec 26</small><strong id="spot"></strong></div><div><small>DCF · NOK</small><strong id="fair"></strong></div><div><small>DCF vs close</small><strong id="gap"></strong></div><p id="reason" class="muted"></p></section>
-<section class="auto"><div class="row"><small>Analyst comparison · 11 Dec 2026</small><a href="https://stockanalysis.com/quote/osl/ELK/forecast/" target="_blank" rel="noopener">S&amp;P Global via Stock Analysis ↗</a></div><h2 id="cons"></h2><div class="scroll" id="targets"></div><p id="difference"></p><p class="muted">A 12-month price target looks forward. The DCF estimates value at the reporting date. Neither gap is a prediction of the next share price move. Consensus is excluded from model inputs.</p></section><section class="auto"><small>Investment view · Q3 2026</small><h2 id="headline"></h2><p id="take"></p><p class="muted">Model estimate, not company guidance. <a href="#valuation">See calculations ↓</a> &nbsp; <a href="#policy">Policy exposure ↓</a></p></section><div id="stats" class="stats"></div>
+<section class="auto"><div class="row"><small>Analyst comparison · 11 Dec 2026</small><a href="https://stockanalysis.com/quote/osl/ELK/forecast/" target="_blank" rel="noopener">S&amp;P Global via Stock Analysis ↗</a></div><h2 id="cons"></h2><div class="scroll" id="targets"></div><p id="difference"></p><p class="muted">A 12-month price target looks forward. The DCF estimates value on 11 December 2026. Neither gap is a prediction of the next share price move. Consensus is excluded from model inputs.</p></section><section class="auto"><small>Investment view · Q3 2026</small><h2 id="headline"></h2><p id="take"></p><p class="muted">Model estimate, not company guidance. <a href="#valuation">See calculations ↓</a> &nbsp; <a href="#policy">Policy exposure ↓</a></p></section><div id="stats" class="stats"></div>
 <section class="brief"><div><small>Q3 2026 · Results review</small><h2>Cash flow improved despite weaker earnings</h2><p>EBITDA fell 14.2% year over year while operating cash flow rose from NOK 293m to NOK 421m. Silicon and ferrosilicon prices weighed on earnings.</p><p><b>What to watch</b> · Watch whether margins recover alongside cash flow. Lower selling prices could delay that recovery.</p></div><div class="scroll"><small>Investment policy · Q3 report p. 6</small><table><tr><th>Reinvestment / D&amp;A</th><th>Ratio</th></tr><tr><td>9M 2026 actual</td><td>61%</td></tr><tr><td>Company target</td><td>80–90%</td></tr></table><p class="muted">NOK 419m reinvested and NOK 91m in strategic investment year to date. The target applies to depreciation and amortisation.</p></div></section>
 <div class="grid"><section><h2>Reported figures</h2><div class="scroll" id="figures"></div><p class="muted">Elkem Q3 report, p. 3 · Unaudited. EBIT is before other items and hedge adjustments. Debt is measured at period end. Outstanding shares exclude treasury shares (note 8, p. 20).</p></section>
 <section><h2>Operating performance</h2><p class="muted" id="legend"></p><div id="bars"></div><p id="insight"></p><p class="muted">The company attributed pressure on silicon earnings to weak silicon and ferrosilicon prices. See p. 4.</p></section></div>
@@ -91,11 +91,10 @@ article:first-child,.dark{background:rgba(16,62,52,.96)}
 <p>Levered beta = cash-adjusted sector beta × [1 + (1 − 22%) × D/E]. Debt includes leases at book value on 30 September. Equity uses the 11 December close. WACC weights equity cost and after-tax borrowing cost by these values. Borrowing cost uses the Norwegian 10Y yield plus the midpoint of the 1.25–2.30 percentage point EUR facility spread (Q3 note 6). This is an NOK funding proxy, not a traded yield. Stress rates are WACC ±1 percentage point.</p>
 <p>Stable cash flow = next year’s NOPAT × (1 − growth / incremental ROIC). Growth is 2%. Incremental ROIC uses 10-year normalised US industry returns as a proxy, not reported group ROIC. January 2026 sectors, weighted by trailing segment revenue: Metals &amp; Mining for Silicon and Foundry Alloys, Chemical (Basic) for Carbon. Multiples use positive EBITDA firms. Industry proxies are approximate.</p>
 <p><a href="https://pages.stern.nyu.edu/adamodar/New_Home_Page/home.htm">Damodaran ERP · Dec 2026 ↗</a> · <a href="https://pages.stern.nyu.edu/~adamodar/pdfiles/blog/countryrisk2026.pdf#page=18">Country risk · July 2026 ↗</a> · <a href="https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datafile/Betas.html">Betas ↗</a> · <a href="https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datafile/roc.html">ROIC ↗</a> · <a href="https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datafile/vebitda.html">Multiples ↗</a> · <a href="https://uk.investing.com/rates-bonds/norway-10-year-bond-yield-historical-data">Norway 10Y ↗</a></p></details></section>
-<section class="auto"><small>Valuation cross-check</small><h2>Segments and sector multiples</h2><div class="scroll" id="sotp"></div><p class="muted">Trailing segment sales weights are normalised to group revenue. Segment margins move from TTM levels to FY 2025 margins over five years. The group reconciliation for corporate items and eliminations stays constant as a share of sales. Each segment uses its own sector beta and terminal ROIC. Net assets enter once.</p><div class="scroll" id="methods"></div><p class="muted" id="methodNote"></p></section><section class="auto" id="valuation"><small>Valuation · NOK per share</small><h2>What the price requires</h2><div class="grid"><div><p id="implied"></p><div id="barsDCF"></div></div><div class="scroll" id="casesDCF"></div></div>
+<section class="auto"><small>Valuation cross-check</small><h2>Segments and sector multiples</h2><div class="scroll" id="drivers"></div><p class="muted">Trailing segment sales weights are normalised to group revenue. Segment margins move from TTM levels to FY 2025 margins over five years. The group reconciliation for corporate items and eliminations stays constant as a share of sales. Segment mix informs the group assumptions.</p><div class="scroll" id="methods"></div><p class="muted" id="methodNote"></p></section><section class="auto" id="valuation"><small>Valuation · NOK per share</small><h2>What the price requires</h2><div class="grid"><div><p id="implied"></p><div id="barsDCF"></div></div><div class="scroll" id="casesDCF"></div></div>
 <details open><summary>From operations to equity · NOK m</summary><div class="scroll" id="bridge"></div><p class="muted" id="bridgeNote"></p></details><h3>Cash flow path · NOK m</h3><div class="scroll" id="flowsDCF"></div>
-<div class="grid"><div><h3>Discount rate vs EBIT margin</h3><div class="scroll" id="matrix"></div><p class="muted">Rows vary the discount rate. Columns vary the operating margin. Other central assumptions stay fixed.</p></div><div><h3>Monte Carlo · 5,000 draws</h3><p id="distribution"></p><div id="spark" style="height:100px;display:flex;gap:2px;align-items:end"></div><div class="row muted" id="ends"></div><p class="muted">Independent uniform draws across the displayed rate and margin ranges. This stress test holds other inputs fixed. Frequencies are not probabilities of market returns.</p></div></div>
-<details><summary>Sources, calculations and limitations</summary><p>Trailing operating income: NOK 14,554m. The five-year path uses the disclosed 2% long-term growth proxy. Margins use 9M 2026, the segment-based exit margin, and 9M 2025 EBIT before other items and hedge adjustments. This tests cyclical recovery. Trailing D&amp;A is 873 + 684 − 626 = NOK 931m. Reinvestment uses 90%, 85% and 80% of D&amp;A. Strategic investment follows the 9M ratio of 91 / 10,956. No incremental working capital is assumed.</p>
-<p>Q3 effective tax of 24% is used as a proxy. Net debt is NOK 6,459m and outstanding shares are 362.548m. Net assets held for sale are included at book value.</p><p>Q3 cash flow base at 30 September 2026 with December risk inputs, compared with the 11 December close. Year-end discounting and a growing perpetuity. Equity values floored at zero. No dividend or time adjustment between dates. Buy requires 15% upside in both the low DCF and the three-method median. Sell requires 15% downside in both the high DCF and the median. Otherwise Hold. This is a screening rule. The model screen is not a trading recommendation. Data are dated snapshots, not live feeds.</p></details></section></main><footer class="wrap"><div class="contact"><span>© Vemund Skeime Kostøl</span><a href="mailto:vemund.skeime@gmail.com">vemund.skeime@gmail.com</a></div><a href="#home">Back to top ↑</a></footer></div>
+<div class="grid"><div><h3>Discount rate vs EBIT margin</h3><div class="scroll" id="matrix"></div><p class="muted">Rows vary the discount rate. Columns vary the operating margin. Other central assumptions stay fixed.</p></div><div><h3>Monte Carlo · 5,000 draws</h3><p id="distribution"></p><div id="spark" style="height:100px;display:flex;gap:2px;align-items:end"></div><div class="row muted" id="ends"></div><p class="muted">Each shock averages four uniform draws between −1 and +1. Demand supplies half the margin shock and 40% of the investment shock. WACC, stable growth, ROIC and policy vary separately. Bounds are illustrative. Joint extremes are rare in these draws. The bull and bear cases deliberately combine extremes. A displayed 0% or 100% is specific to these draws. Frequencies are not probabilities of market returns.</p></div></div>
+<h3>Policy and operating stress tests</h3><div class="scroll" id="stress"></div><p id="checks"></p><details><summary>Three-stage DCF · assumptions and limitations</summary><p>Sales start at 14,554 and grow 2% annually. A five-year half-sine cycle varies prices ±8%, volume ±4% and margin ±2 pp together. Policy adds a separate ±4% price and ±1 pp margin shock on the same curve. Cost stress moves margin by ∓1 pp. Net investment uses 80–90% of depreciation plus strategic spending less depreciation, scaled to sales, and an assumed 10% of incremental sales for working capital. In 2032–36 reinvestment switches to growth divided by sector ROIC.</p><p>During transition, operating beta moves to 1 and is relevered at constant debt weight. Reinvestment follows growth divided by marginal ROIC through perpetuity. Bear and bull cases pair weak and strong demand with high and low cost stress respectively, initial WACC ±1 pp, terminal growth 1.5–2.5% and sector ROIC ±2 pp. Policy is neutral in these cases. These are analyst assumptions, without historical calibration. <a href="https://pages.stern.nyu.edu/~adamodar/New_Home_Page/valquestions/growth.htm">Growth methodology ↗</a></p><p>Q3 effective tax of 24% is used as a proxy. Net debt is NOK 6,459m and outstanding shares are 362.548m. Net assets held for sale are included at book value.</p><p>September balance sheet and period-end discounting. Equity rolls forward 72 days at the equity return to 11 December assuming no interim distributions or capital changes. The bridge shows September values. Buy requires the bear case at least 15% above close. Sell requires the bull case at least 15% below close. Otherwise Hold. This is a screening rule. The model screen is not a trading recommendation. Data are dated snapshots, not live feeds.</p></details></section></main><footer class="wrap"><div class="contact"><span>© Vemund Skeime Kostøl</span><a href="mailto:vemund.skeime@gmail.com">vemund.skeime@gmail.com</a></div><a href="#home">Back to top ↑</a></footer></div>
 
 <script type="module">
 const $=id=>document.getElementById(id),fmt=(n,d=0)=>n.toLocaleString('en-GB',{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -136,27 +135,44 @@ $('country').innerHTML=table(['Location','Sales · NOK m','Weight','CRP','Added 
 $('riskSummary').textContent='Mature ERP '+fmtP(erp)+' + weighted country risk '+fmtP(crp)+' = '+fmtP(erp+crp)+' at beta 1. Norway adds 0.00%.'
 $('cost').innerHTML=table(['Capital input','Value'],[['NOK 10Y · 1 Dec','4.209%'],['Unlevered operating beta',beta.toFixed(3)],['Relevered beta',lever(beta).toFixed(3)],['Cost of equity',fmtP(cost(beta))],['Pre-tax debt proxy',fmtP(kd)],['Debt weight',fmtP(de/(1+de))],['After-tax WACC',fmtP(wacc)]])
 $('roic').innerHTML=table(['Stable growth','Value'],[['Sector ROIC proxy',fmtP(roc)],['ROIC less WACC',fmtP(roc-wacc)],['Growth',fmtP(.02)],['Reinvestment / NOPAT',fmtP(.02/roc)],['Book debt · NOK m',int(debt)],['Market equity · NOK m',int(equity)],['Debt tax shield rate','22%']])
-const capital=(1918+256-544-321)/(29670-21969)
-const mix=29670/30951,base=kog?39263:14554,terminal=.02
-function revenue(t){
- if(!kog)return base*1.02**t
- return t<=3.25?base*(100000*mix/base)**(t/3.25):100000*mix*1.5**((t-3.25)/4)
-}
-function value(m,w,re=.85,initial=startMargin,returnOnCapital=roc){
- let pv=0,rows=[],lastSales=0
- for(let i=0;i<(kog?8:5);i++){
- const t=kog?i+.25:i+1,salesNow=revenue(t)*(i===0&&kog?.25:1)
- const marginNow=initial+(m-initial)*Math.min(1,t/(kog?3.25:5))
- const investment=kog?(i===0?salesNow*1309/29670:capital*(salesNow-revenue(t-1))):salesNow*((re-1)*931/14554+91/10956)
- const cash=salesNow*marginNow*(1-tax)-investment,discounted=cash/(1+w)**t
- pv+=discounted;lastSales=salesNow
- rows.push([kog?(i?2026+i:'Q4 26'):'Sep '+(2027+i),salesNow,salesNow*marginNow,cash,discounted])
+const mix=29670/30951,base=kog?39263:14554,y27=51299+4*(31562-21969-8266)
+function value(m,w,d=0,k=0,g=.02,r=roc,p=0){
+ let pv=0,rows=[],prev=base,df=1,last=0,rate=w
+ const n=kog?8:5,h=kog?10:5
+ for(let i=0;i<n+h;i++){
+ const t=kog?i+.25:i+1,fade=Math.max(0,(i-n+1)/h)
+ rate=w+fade*(lever(1)-lever(beta))*erp/(1+de)
+ df*=(1+rate)**(t-last);last=t
+ let s,inv,b=startMargin+(m-startMargin)*Math.min(1,t/(kog?3.25:5))
+ if(i>=n){
+ const growth=g+((kog?1.5**.25-1:.02)-g)*(1-fade)
+ s=prev*(1+growth);inv=s*b*(1-tax)*growth/r
+ }else if(kog){
+ const booked=11488*(1-.05*p),next=y27+2654*d+(11488-booked)-51299*.05*p
+ const goal=100000*mix*(1+.1*d)
+ s=i===0?booked:i<=3?next*(goal/next)**((i-1)/2):goal*1.5**((i-3)/4)
+ inv=(i===0?s*1309/29670:(s-prev)*(1309/7701*(7-i)/6+endMargin*(1-tax)/r*(i-1)/6))*(1+.25*k)
+ }else{
+ const cycle=Math.sin(Math.PI*(i+1)/5)
+ s=base*1.02**t*(1+(.08*d+.04*p)*cycle)*(1+.04*d*cycle)
+ b+=(.02*d+.01*p-.01*k)*cycle
+ inv=s*((-.15+.05*k)*931/base+91/10956)+.10*(s-prev)
  }
- const tv=lastSales*(1+terminal)*m*(1-tax)*(1-terminal/returnOnCapital)/(w-terminal)/(1+w)**(kog?7.25:5),ev=pv+tv
- return {rows,tv,ev,px:Math.max(0,(ev+netCash)/shares)}
+ const cash=s*b*(1-tax)-inv
+ pv+=cash/df
+ rows.push([kog?(i?2026+i:'Q4 26'):'Sep '+(2027+i),s,s*b,cash,cash/df,inv,rate])
+ prev=kog&&!i?29670+s:s
+ }
+ const tv=prev*(1+g)*m*(1-tax)*(1-g/r)/(rate-g)/df,ev=pv+tv
+ return {rows,tv,ev,px:Math.max(0,(ev+netCash)/shares)*(1+cost(beta)+w-wacc)**(72/365)}
 }
-const scenarios=margins.map((m,i)=>value(m,rates[2-i],[.9,.85,.8][i])),[low,mid,high]=scenarios
+const scenarios=margins.map((m,i)=>value(m,rates[2-i],i-1,1-i,.02+.005*(i-1),roc+.02*(i-1))),[low,mid,high]=scenarios
 const rating=low.px>=price*1.15?'Buy':high.px<=price*.85?'Sell':'Hold'
+function solve(target,w){
+ let a=-.5,b=1
+ for(let i=0;i<50;i++){let x=(a+b)/2;if(value(x,w).px<target)a=x;else b=x}
+ return b
+}
 $('call').textContent=rating;$('spot').textContent='NOK '+money(price);$('fair').textContent=money(mid.px);$('gap').textContent=pc(mid.px/price-1)
 $('reason').textContent='Range NOK '+money(low.px)+'–'+money(high.px)+' · '+(rating==='Sell'?'Even the high case is at least 15% below the close.':rating==='Buy'?'Even the low case is at least 15% above the close.':'The range does not support a clear buy or sell.')+' Scenario comparison only. See analyst targets below.'
 const [count,bottom,average,median,upperTarget]=kog?[11,320,414.45,420,554]:[5,37,40,39,45]
@@ -165,40 +181,35 @@ $('targets').innerHTML=table(['NOK per share','Low','Average','Median','High'],[
 $('difference').textContent=kog?'The central DCF models the company’s revenue ambitions but keeps the trailing operating margin. A stronger margin, cheaper capital or longer growth period would raise value. The range does not cover every analyst assumption.':'The central case allows a partial margin recovery. The high case tests the prior nine-month margin. Sustained pricing gains could raise margins further, while demand weakness could delay recovery.'
 $('bridge').innerHTML=table(['Forecast PV','Terminal PV','EV','Net cash / debt','Other net assets','Equity','Shares (m)'],[[int(mid.ev-mid.tv),int(mid.tv),int(mid.ev),kog?'2,888':'−6,459',kog?'4,047':'3,293',int(mid.ev+netCash),money(shares)]])
 $('bridgeNote').textContent=kog?'Q3 note 6: equity-accounted stakes at book value 5,235 less minority interests 1,188. Terminal reinvestment follows growth / ROIC.':'Q3 balance sheet: assets held for sale 4,213 less related liabilities 790 and minority interests 130. Net book value approximates disposal proceeds. Realised proceeds could differ.'
-const required=(price*shares-netCash-value(0,rates[1]).ev)/(value(1,rates[1]).ev-value(0,rates[1]).ev)
+const required=solve(price,wacc)
 $('headline').textContent=kog?'Order coverage and the margin hurdle':'Cash conversion and the margin hurdle'
-$('take').textContent=(kog?'The 2027 backlog covers '+pc(51299/revenue(1.25))+' of the sales path implied by management’s ambitions. Additional revenue of NOK '+int(revenue(1.25)-51299)+'m would be needed on that path.':'At trailing D&A, targeted reinvestment implies NOK '+int(931*.8)+'–'+int(931*.9)+'m a year. A recovery in silicon prices matters because the latest quarter’s EBIT margin was '+pc(312/3587)+'.')+' At the model valuation date, matching the December close requires an EBIT margin of '+pc(required)+' versus '+pc(margins[1])+' in the central case.'
-$('implied').textContent='Reverse DCF · Holding sales, investment and the discount rate fixed, matching the close requires '+pc(required)+' exit EBIT margin. Terminal cash flows account for '+pc(mid.tv/mid.ev)+' of modelled enterprise value.'
+$('take').textContent=(kog?'Q4 scheduled sales of NOK 11,488m anchor the forecast. Booked 2027 deliveries cover '+pc(51299/y27)+' of NOK '+int(y27)+'m projected sales.':'A five-year recovery links prices, volumes and costs to cash flow. Base case assumes neutral cyclical shocks.')+' Terminal value accounts for '+pc(mid.tv/mid.ev)+' of enterprise value.'
+$('implied').textContent='Reverse DCF · Holding sales and the discount path fixed, matching the close requires '+pc(required)+' exit EBIT margin. Terminal cash flows account for '+pc(mid.tv/mid.ev)+' of modelled enterprise value.'
 $('barsDCF').innerHTML=[['Exit EBIT margin',margins[1]],['Implied exit margin',required]].map(([l,v])=>'<div class="row">'+l+'<b>'+pc(v)+'</b></div><div class="track"><i style="width:'+Math.max(0,100*v/Math.max(required,margins[1]))+'%"></i></div>').join('')
 $('casesDCF').innerHTML=table(['Case','Margin','Rate','NOK','Gap'],scenarios.map((x,i)=>[['Low','Central','High'][i],pc(margins[i]),money(100*rates[2-i])+'%',money(x.px),pc(x.px/price-1)]))
 $('casesDCF').querySelector('tbody tr:nth-child(2)').className='focus'
-$('flowsDCF').innerHTML=table(['Period',...mid.rows.map(x=>x[0])],['Revenue','EBIT','FCFF proxy','PV'].map((n,i)=>[n,...mid.rows.map(x=>int(x[i+1]))]))
+$('flowsDCF').innerHTML=table(['Period',...mid.rows.map(x=>x[0])],['Revenue','EBIT','FCFF proxy','PV','Net investment'].map((n,i)=>[n,...mid.rows.map(x=>int(x[i+1]))]))
 $('matrix').innerHTML=table(['WACC / EBIT',...margins.map(pc)],rates.map(w=>[money(w*100)+'%',...margins.map(m=>money(value(m,w).px))]))
 $('matrix').querySelector('tbody tr:nth-child(2) td:nth-child(3)').className='active'
 let seed=20260930
-function draw(a){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return a[0]+seed/4294967296*(a[2]-a[0])}
-const sim=Array.from({length:5000},()=>value(draw(margins),draw(rates)).px).sort((a,b)=>a-b)
-$('distribution').textContent='Median NOK '+money(sim[2500])+' · Middle 90%: '+money(sim[250])+'–'+money(sim[4749])+'. '+pc(sim.filter(x=>x>price).length/5000)+' exceed the close.'
+function noise(){let v=0;for(let i=0;i<4;i++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;v+=seed/4294967296}return (v-2)/2}
+const sim=Array.from({length:5000},()=>{
+ const d=noise(),z=.5*d+.5*noise(),m=endMargin+z*(z<0?endMargin-margins[0]:margins[2]-endMargin)
+ return value(m,wacc+.01*noise(),d,.4*d+.6*noise(),.02+.005*noise(),roc+.02*noise(),noise()).px
+}).sort((a,b)=>a-b)
+$('distribution').textContent='Mean NOK '+money(sum(sim)/sim.length)+' · Median '+money(sim[2500])+' · P5–P95 '+money(sim[250])+'–'+money(sim[4749])+'. Above close '+pc(sim.filter(x=>x>price).length/5000)+' · Down over 20% '+pc(sim.filter(x=>x<price*.8).length/5000)
 const bins=Array(30).fill(0),step=(sim[4999]-sim[0])/30||1
 sim.forEach(x=>bins[Math.min(29,Math.floor((x-sim[0])/step))]++)
 $('spark').innerHTML=bins.map((n,i)=>'<i title="NOK '+money(sim[0]+step*i)+'–'+money(sim[0]+step*(i+1))+' · '+n+' draws" style="flex:1;background:#236e59;height:'+100*n/Math.max(...bins)+'%"></i>').join('')
 $('ends').innerHTML='<span>'+money(sim[0])+'</span><span>'+money(sim[4999])+'</span>'
-let partsEV=0
-const parts=sectors.map(x=>{
- const b=x[2]/x[1],end=x[3],w=capitalCost(x[4])
- const ev=wt(x)*value(end+residual,w,.85,b+residual,x[5]).ev
- partsEV+=ev
- return [x[0],pc(wt(x)),fmtP(b),fmtP(end),x[4].toFixed(2),fmtP(w),int(ev)]
-})
-$('sotp').innerHTML=table(['Segment','Mix','TTM EBIT %','Exit EBIT %','βu','WACC','EV · NOK m'],parts)
-const viaEV=ev=>Math.max(0,(ev+netCash)/shares),sotp=viaEV(partsEV),ebitda=kog?7903:1944,ebit=kog?6483:1016
+$('drivers').innerHTML=table(['Business','Sales mix','TTM EBIT %','Reference EBIT %'],sectors.map(x=>[x[0],pc(wt(x)),fmtP(x[2]/x[1]),fmtP(x[3])]))
+const shocks=[[kog?'5% of Q4 and 2027 deliveries deferred':'Temporary price +4%, margin +1 pp',value(endMargin,wacc,0,0,.02,roc,1)],['Demand stress',value(endMargin,wacc,-1)],['Higher investment / costs',value(endMargin,wacc,0,1)],['WACC +100 bp',value(endMargin,wacc+.01)],['Transition ROIC −2 pp',value(endMargin,wacc,0,0,.02,roc-.02)]]
+$('stress').innerHTML=table(['Isolated shock','NOK/share','Change vs base'],shocks.map(([label,x])=>[label,money(x.px),pc(x.px/mid.px-1)]))
+$('checks').textContent='TTM EBIT margin '+fmtP(startMargin)+' · Exit '+fmtP(endMargin)+' · Final WACC '+fmtP(mid.rows.at(-1)[6])+' · DCF vs analyst average '+pc(mid.px/average-1)+(Math.abs(mid.px/average-1)>.25?' · Review gap above 25%':'')
+const viaEV=ev=>Math.max(0,(ev+netCash)/shares),ebitda=kog?7903:1944,ebit=kog?6483:1016
 const multi1=viaEV(industry(6)*ebitda),multi2=viaEV(industry(7)*ebit)
-const comp=(multi1+multi2)/2,combined=[mid.px,sotp,comp].sort((a,b)=>a-b)[1]
-$('methods').innerHTML=table(['Method','NOK / share','vs close'],[['Group DCF',mid.px],['Segment DCF',sotp],['EV/EBITDA · '+money(industry(6))+'×',multi1],['EV/EBIT · '+money(industry(7))+'×',multi2],['Median of three methods',combined]].map(([n,v])=>[n,money(v),pc(v/price-1)]))
-$('methodNote').textContent='The median uses group DCF, segment DCF and the mean of both multiples. Two methods share the same cash flow path. Sector benchmarks use TTM EBITDA of NOK '+int(ebitda)+'m and EBIT of NOK '+int(ebit)+'m. They are dated cross-checks, not a matched peer set.'
-const screen=rating==='Buy'&&combined>=price*1.15?'Buy':rating==='Sell'&&combined<=price*.85?'Sell':'Hold'
-$('call').textContent=screen
-$('reason').textContent='DCF range NOK '+money(low.px)+'–'+money(high.px)+' · Three-method median NOK '+money(combined)+'. '+(screen==='Hold'?'The range and median do not jointly clear the 15% threshold.':'Both the full DCF range and the median clear the 15% threshold.')
-const impliedTarget=(average*shares-netCash-value(0,wacc).ev)/(value(1,wacc).ev-value(0,wacc).ev)
+$('methods').innerHTML=table(['Method','NOK / share','vs close'],[['Group DCF',mid.px],['EV/EBITDA · '+money(industry(6))+'×',multi1],['EV/EBIT · '+money(industry(7))+'×',multi2]].map(([n,v])=>[n,money(v),pc(v/price-1)]))
+$('methodNote').textContent='Multiples use trailing earnings and sector benchmarks as a cross-check only. The screen uses the full DCF scenario range.'
+const impliedTarget=solve(average,wacc)
 $('difference').textContent='Matching NOK '+money(average)+' as a present value would require a '+fmtP(impliedTarget)+' exit EBIT margin at '+fmtP(wacc)+' WACC, compared with '+fmtP(endMargin)+' in the model. This is a sensitivity test. Analysts may use different earnings paths, discount rates and valuation dates.'
 </script></html>
