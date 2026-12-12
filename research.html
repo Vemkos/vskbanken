@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>VSK Research · Elkem ASA</title>
+<title>VSK Research · Kongsberg Gruppen</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f4f6f2;color:#103b33;font:15px/1.55 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;font-variant-numeric:tabular-nums}
 nav,main,footer{width:min(1080px,92%);margin:auto}nav,.row,.tabs,form{display:flex;align-items:center;gap:14px}nav,.row{justify-content:space-between;flex-wrap:wrap}header{background:#fffef9;border-bottom:1px solid #dfe7df}nav{padding:18px 0}a{color:#176451;text-underline-offset:4px}nav a{text-decoration:none}nav b{font-size:21px;letter-spacing:-1px}form{gap:6px}input,button{font:inherit;color:inherit;accent-color:#14705b;cursor:pointer}input[type=search],button{padding:9px 15px;border-radius:9px;border:1px solid #ccd9d4;background:white}input[type=search]{width:min(54vw,245px);cursor:text}button[aria-pressed=true],form button,button:hover{background:#124b40;color:white;border-color:#124b40}
@@ -9,53 +9,89 @@ strong{display:block;font-size:32px;letter-spacing:-.045em;font-weight:550}artic
 table{border-collapse:collapse;width:100%;font-size:14px;margin:16px 0}td,th{padding:10px 4px;text-align:right;border-bottom:1px solid #e1e9e3}td:first-child,th:first-child{text-align:left}th{font-size:12px;color:#546b65}section p{margin-top:10px}
 .bar{margin:21px 0}.bar i{display:block;height:9px;border-radius:3px;background:#10735b;margin:6px 0}.bar i:last-child{background:#b7cfc5}.valuation{margin-top:16px}.valuation .grid{margin-top:20px}.dark{padding:22px;border-radius:12px}.dark strong{font-size:44px}label{display:block;margin:10px 0}output{float:right;font-weight:600}input[type=range]{display:block;width:100%;margin:10px 0}.scroll{overflow:auto}td.active{outline:2px solid #1b745d;outline-offset:-2px;font-weight:bold}details{margin-top:18px}summary{cursor:pointer;font-weight:600}footer{padding:26px 0 46px}footer a{display:inline-block;margin-right:15px}#msg:not(:empty){padding:14px;background:#fff4da;margin-top:14px;border-radius:8px}
 @media(max-width:780px){.stats{grid-template-columns:1fr 1fr}.grid{grid-template-columns:1fr}article,section{padding:15px}.stats,.grid{gap:10px}strong{font-size:26px}nav{gap:8px}td,th{font-size:12px}small{font-size:10px}.intro{padding:22px 0 16px}}
+.grid>*{min-width:0}#cases{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}#cases button{text-align:left;padding:12px}#cases b,#cases span{display:block}#cases span{font-size:12px}#cases b{font-size:clamp(16px,3vw,25px)}@media(max-width:540px){#cases button{padding:7px;font-size:13px}#cases span{font-size:10px}.tabs{flex-wrap:wrap}}
 </style>
-<header><nav><a href="./#home"><b>VSKBank</b> &nbsp; / &nbsp; Research</a><form id="search"><input type="search" id="query" aria-label="Company or ticker" placeholder="Elkem or ELK.OL" required><button>Search</button></form></nav></header>
-<main><div id="msg" role="status"></div>
-<div class="intro row"><div><small>Oslo Børs &nbsp; / &nbsp; ELK &nbsp; · &nbsp; Materials</small><h1>Elkem ASA</h1><p class="muted">Q3 2026 &nbsp; · &nbsp; Published 29 October 2026 &nbsp; · &nbsp; NOK million</p></div>
-<div class="tabs"><button id="quarter" aria-pressed="true">Quarter</button><button id="ytd" aria-pressed="false">Year to date</button><a href="https://mb.cision.com/Main/16930/4417008/4344420.pdf#page=3" target="_blank" rel="noopener">Report ↗</a></div></div>
-<div id="stats" class="stats"></div>
-<div class="grid"><section><h2>Reported figures</h2><div class="scroll" id="figures"></div><p class="muted">Elkem Q3 report, p. 3 · Unaudited. EBIT is before other items and hedge adjustments. Debt is measured at period end.</p></section>
-<section><h2>Operating performance</h2><p class="muted" id="legend"></p><div id="bars"></div><p id="insight"></p><p class="muted">The company attributed pressure on silicon earnings to weak silicon and ferrosilicon prices. See p. 4.</p></section></div>
-<section class="valuation"><div class="row"><h2>Valuation lab</h2><button id="reset">Reset assumptions</button></div>
-<p class="muted">Illustrative five-year DCF · Based on the 12 months to September 2026. Adjust the assumptions to see how the estimate changes.</p>
-<div class="grid"><div id="controls"></div><div class="dark" aria-live="polite"><small>Model value per share · NOK</small><strong id="price"></strong><div id="bridge"></div><p class="muted" id="warning"></p></div></div>
-<div class="grid"><div><h3>Forecast cash flows</h3><div class="scroll" id="forecast"></div></div><div><h3>Value per share · NOK</h3><p class="muted">Rows show WACC. Columns show terminal growth.</p><div id="matrix" class="scroll"></div></div></div>
-<details><summary>Model assumptions and limitations</summary><p>Trailing operating income = 14,966 + 10,956 − 11,368 = 14,554. Trailing EBIT = 1,685 + 713 − 1,382 = 1,016. The initial margin is rounded to 7%. The other starting assumptions are illustrative.</p><p>FCFF = operating income × EBIT margin × (1 − tax rate) × (1 − reinvestment rate). Reinvestment includes net capital spending and changes in working capital. Terminal value = year 5 FCFF × (1 + terminal growth) / (WACC − terminal growth). Cash flows are discounted at year end.</p><p>Equity is estimated by subtracting net interest-bearing debt of NOK 6,459m. The share count is 367.769508m registered shares as of 8 June 2026. No separate adjustments for minority interests, non-operating assets or dilution. Negative equity estimates are floored at zero per share.</p></details>
-</section>
-<footer><b>Coverage · Elkem only</b> &nbsp; Manual snapshot. No live prices or automatic filings feed. Educational model, not investment advice.<p><a href="https://www.elkem.com/investor/reports-and-presentations/">Elkem investor relations ↗</a><a href="https://mb.cision.com/Main/16930/4417008/4344420.pdf#page=3">Q3 financials ↗</a><a href="https://live.euronext.com/en/products/equities/company-news/2026-06-08-elkem-asa-new-share-capital-registered">Share capital ↗</a><a href="./">Back to VSKBank</a></p></footer></main>
+<style>
+section{margin-bottom:16px}.hist{display:flex;height:160px;gap:2px;align-items:end;margin-top:18px;border-bottom:1px solid #abc}.hist i{flex:1;background:#207961;border-radius:3px 3px 0 0}.hist i.low{background:#be8046}.row a{white-space:nowrap}.dark .row{border-top:1px solid #ffffff30;padding:6px 0}.dark strong{margin-bottom:10px}.stats{margin-top:16px}td,th{white-space:nowrap;padding:9px}nav a{font-weight:550}nav{justify-content:start}nav b{margin-right:auto}h3{margin:12px 0 0}.grid{align-items:start}#cases button{min-width:0}a:focus-visible,button:focus-visible{outline:3px solid orange}
+</style>
+<header><nav><b>VSK Research</b><a href="index.html">Portfolio</a><a href="#risk">Monte Carlo</a><a href="#peers">SOTP</a><a href="elkem.html">Elkem ↗</a></nav></header>
+<main><div class="intro"><small>OSL / KOG &nbsp; · &nbsp; Historical valuation &nbsp; / &nbsp; 31 Dec 2024</small>
+<h1>Kongsberg Gruppen</h1><p>Original group including Maritime · 2024 share basis · NOK million unless stated</p>
+<p class="muted">Historical thesis model. All prices use the original share count and are unsuitable for comparison with current quotes.</p></div>
+<section><div class="row"><h2>Discounted cash flow</h2><button id="reset">Reset model</button></div>
+<div class="grid"><div id="controls"></div><div class="dark" aria-live="polite"><small>Model value · NOK per share</small><strong id="price"></strong><div id="bridge"></div></div></div>
+<h3>Operating scenarios</h3><p class="muted">Select a preset to change annual growth and margin. Discount rate and terminal growth stay fixed.</p><div id="cases"></div>
+<details><summary>Forecast and discounted cash flows · 2025–2032</summary><div class="scroll" id="forecast"></div><button id="csv">Download forecast CSV</button></details></section>
+<section><div class="grid"><div><h2>Reverse DCF</h2><p id="reverse"></p><p class="muted">Required assumptions to match NOK 1,280. Each calculation changes one input and holds the others fixed.</p></div>
+<div><h2>Sensitivity · NOK per share</h2><p class="muted">WACC down the rows, terminal growth across columns.</p><div id="matrix" class="scroll"></div></div></div></section>
+<section id="risk"><div class="row"><h2>Monte Carlo</h2><button id="run">Run 5,000 draws</button></div>
+<p>Independent uniform draws from the thesis ranges. The simulation uses the original growth path independently of the sliders.</p>
+<p class="muted">NOPAT margin 11–13% &nbsp; · &nbsp; WACC 6–7.5% &nbsp; · &nbsp; Terminal growth 1.5–2.5%</p>
+<div id="stats" class="stats" aria-live="polite"></div><div class="hist" id="hist" role="img" aria-label="Distribution of simulated historical values per share"></div><div class="row muted" id="axis"></div><p id="summary"></p><p class="muted">Amber bins fall below the historical price. The simulated frequency depends on the chosen distributions and does not predict returns.</p></section>
+<section id="peers"><h2>Sum of the parts</h2><p>Adjust the historical European peer multiples together to test a premium or discount.</p><div id="premium"></div><div class="scroll" id="segments"></div><div id="comp"></div>
+<p class="muted">Segment EV = operating metric × segment multiple. Add NOK 7,860m net financial assets once. P/E uses the thesis estimate directly. Rounded multiples may produce small differences.</p></section>
+<section><h2>Historical benchmarks</h2><div id="bench"></div><p class="muted">Fixed results reported on pp. 88–90. The thesis gives equal weight to EV/EBITDA, EV/EBIT and P/E in the European estimate.</p></section>
+<section><h2>Sources and model notes</h2><p><a href="https://vemkos.github.io/vskbanken/projects/kongsberg-thesis/Bacheloroppgave.pdf#page=79">BI bachelor thesis · 2025 ↗</a></p>
+<p>Pages 79 and 87–88 provide FCFF, NOPAT and the equity bridge. Base FCFF = NOPAT + depreciation − capex − change in operating working capital. The model uses reported FCFF directly and discounts year-end flows. Terminal value = final FCFF × (1 + g) / (WACC − g).</p>
+<p>Scenario approximation (pp. 93–94). Revenue is estimated as NOPAT / 12.13%. Each annual implied growth rate moves by the selected percentage points, starting from 2024 NOPAT of 5,633.8. Net investment stays fixed in NOK. Rounded inputs explain the small difference from the reported DCF. The thesis does not specify the joint distribution on p. 93.</p>
+<p>Educational reconstruction from the PDF. No live market feed.</p></section></main>
 <script>
-const $=id=>document.getElementById(id),fmt=(n,d=0)=>n.toLocaleString('en-GB',{minimumFractionDigits:d,maximumFractionDigits:d});
-const rows=[['Operating income',3587,3675,10956,11368],['EBITDA',554,646,1393,2014],['EBIT',312,435,713,1382],['Operating cash flow',421,293,1368,717],['Net debt',6459,9510,6459,9510],['EBITDA margin',15,18,13,18],['Equity ratio',45,50,45,50]];
-function table(head,body){return '<table><thead><tr>'+head.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+body.map(r=>'<tr>'+r.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table>'}
-function period(i){
- const q=i===1?'Q3':'9M',change=r=>fmt((r[i]/r[i+1]-1)*100,1)+'%',v=r=>fmt(r[i])+(rows.indexOf(r)>4?'%':'');
- $('quarter').setAttribute('aria-pressed',i===1);$('ytd').setAttribute('aria-pressed',i===3);
- $('stats').innerHTML=[0,1,3,4].map(k=>rows[k]).map(r=>'<article><small>'+r[0]+'</small><strong>'+v(r)+'</strong><span class="muted">'+change(r)+' YoY</span></article>').join('');
- $('figures').innerHTML=table(['NOK m',q+' 2026',q+' 2025'],rows.map((r,k)=>[r[0],v(r),fmt(r[i+1])+(k>4?'%':'')]));
- $('legend').textContent=q+' 2026 in dark green · '+q+' 2025 in light green. Each pair uses its own scale.';
- $('bars').innerHTML=rows.slice(1,4).map(r=>'<div class="bar"><div class="row">'+r[0]+'<b>'+change(r)+'</b></div>'+[i,i+1].map(j=>'<i style="width:'+100*r[j]/Math.max(r[i],r[i+1])+'%"></i>').join('')+'</div>').join('');
- $('insight').textContent='EBITDA fell faster than operating income. The reported margin declined from '+rows[5][i+1]+'% to '+rows[5][i]+'%, while operating cash flow rose by NOK '+fmt(rows[3][i]-rows[3][i+1])+'m.';
+const $=s=>document.getElementById(s),f=(x,d=1)=>x.toLocaleString('en-GB',{minimumFractionDigits:d,maximumFractionDigits:d}),pct=x=>f(x,2)+'%',net=12549-4689,N=175.9,P=1280
+const cash=[5794,7021.5,8358.5,9343.2,10546.3,11695.4,12668.5,13182],nop=[6447.6,7629.3,8894.9,10214.1,11647.7,12616.1,13580.7,14255.5]
+function dcf(h,m,w,g){
+ let prev=5633.8,pv=0
+ const rows=cash.map((v,i)=>{
+ prev*=nop[i]/(i?nop[i-1]:5633.8)+h/100
+ const n=prev*m/12.13,c=v+n-nop[i],disc=c/(1+w/100)**(i+1)
+ pv+=disc;return [2025+i,n,c,disc]})
+ const tv=rows[7][3]*(100+g)/(w-g),ev=pv+tv
+ return {rows,pv,tv,ev,value:(ev+net)/N}
 }
-const params=[['Annual growth',-8,12,3],['EBIT margin',1,20,7],['WACC',5,16,9],['Terminal growth',-2,4,2],['Tax rate',0,40,22],['Reinvestment rate',0,80,25]];
-function model([g,m,w,t,tax,re]){
- const flows=Array.from({length:5},(_,i)=>{const sales=14554*(1+g)**(i+1),fcff=sales*m*(1-tax)*(1-re);return [i+1,sales,fcff,fcff/(1+w)**(i+1)]});
- const tv=flows[4][3]*(1+t)/(w-t),ev=tv+flows.reduce((s,f)=>s+f[3],0);
- return {flows,tv,ev,price:Math.max(0,(ev-6459)/367.769508)}
-}
+function table(head,rows){return '<table><thead><tr>'+head.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table>'}
+const inputs=[['Annual growth shift',-4,4,0],['NOPAT margin',8,17,12.13],['WACC',4.5,11,6.61],['Terminal growth',0,3,2],['Peer premium / discount',-50,100,0]]
+inputs.forEach(([name,min,max,v],i)=>$(i===4?'premium':'controls').insertAdjacentHTML('beforeend','<label>'+name+'<output id="o'+i+'"></output><input aria-label="'+name+'" id="p'+i+'" type="range" step="0.01" min="'+min+'" max="'+max+'" value="'+v+'"></label>'))
+let csv
 function update(){
- const a=params.map((p,i)=>{const v=Number($('p'+i).value);$('o'+i).textContent=fmt(v,1)+'%';return v/100});
- const r=model(a);
- $('price').textContent=fmt(r.price,2);
- $('bridge').innerHTML=[['Enterprise value',r.ev],['Less net debt',6459],['Equity before floor',r.ev-6459]].map(([n,v])=>'<div class="row">'+n+'<b>'+fmt(v)+'</b></div>').join('');
- $('warning').textContent=fmt(100*r.tv/r.ev,1)+'% of enterprise value comes from the terminal value.'+(r.price===0?' Debt exceeds estimated enterprise value.':'');
- $('forecast').innerHTML=table(['Year','Income','FCFF','PV'],r.flows.map(f=>f.map(n=>fmt(n))));
- const shifts=[-.005,0,.005];
- $('matrix').innerHTML=table(['WACC / g',...shifts.map(d=>fmt(100*(a[3]+d),1)+'%')],shifts.map(dw=>[fmt(100*(a[2]+dw),1)+'%',...shifts.map(dt=>fmt(model([a[0],a[1],a[2]+dw,a[3]+dt,a[4],a[5]]).price,2))]));
- $('matrix').querySelector('tbody tr:nth-child(2) td:nth-child(3)').className='active';
+const a=inputs.map((_,i)=>{let x=+$('p'+i).value;$('o'+i).textContent=i===0?f(x,2)+' pp':pct(x);return x})
+const [h,m,w,g,k]=a,r=dcf(...a)
+$('price').textContent=f(r.value)
+$('bridge').innerHTML=[['vs. NOK 1,280',pct(100*(r.value/P-1))],['PV of forecast',f(r.pv)],['PV of terminal value',f(r.tv)],['Enterprise value',f(r.ev)],['Net financial assets','+7,860'],['Equity value',f(r.ev+net)],['Shares (m)','175.9']].map(([l,v])=>'<div class="row">'+l+'<b>'+v+'</b></div>').join('')
+const head=['Year','NOPAT','FCFF','PV of FCFF']
+$('forecast').innerHTML=table(head,r.rows.map(([year,...v])=>[year,...v.map(x=>f(x))]))
+csv=[head,...r.rows].map(x=>x.join(',')).join('\n')
+$('cases').innerHTML=['Bear','Base','Bull'].map((name,i)=>{let j=i-1,b=12.13+j;return '<button data-j="'+j+'" aria-pressed="'+(h===2*j&&Math.abs(m-b)<1e-7)+'">'+name+'<b>'+f(dcf(2*j,b,w,g).value)+'</b><span>'+2*j+' pp growth</span><span>'+pct(b)+' margin</span></button>'}).join('')
+function solve(i,l,u){let val=x=>{let t=a.slice();t[i]=x;return dcf(...t).value}
+if((val(l)-P)*(val(u)-P)>0)return 'outside range'
+for(let c=0;c<50;c++){let mid=(l+u)/2;if((val(mid)<P)===(i!==2))l=mid;else u=mid}return pct((l+u)/2)}
+$('reverse').innerHTML=table(['Implied input','Break-even'],[['NOPAT margin',solve(1,0,40)],['WACC',solve(2,g+.01,50)],['Terminal growth',solve(3,-50,w-.01)]])
+const d=[-.5,-.25,0,.25,.5]
+$('matrix').innerHTML=table(['%',...d.map(x=>f(g+x,2))],d.map(y=>[f(w+y,2),...d.map(x=>f(dcf(h,m,w+y,g+x).value,0))]))
+$('matrix').querySelector('tbody tr:nth-child(3) td:nth-child(4)').className='active'
+const s=1+k/100,seg=[['Maritime',3886,11.08,3354,14.73],['Defence & Aerospace',3545,15.03,2903,20.38],['Discovery',759,3.86,653,9.31]]
+let e=0,t=0
+$('segments').innerHTML=table(['Segment','EBITDA','EV/EBITDA','EV','EBIT','EV/EBIT','EV'],seg.map(([n,b,x,c,y])=>{e+=b*x*s;t+=c*y*s;return [n,f(b,0),f(s*x,2),f(b*x*s),f(c,0),f(s*y,2),f(c*y*s)]}))
+const v=[(e+net)/N,(t+net)/N,690.7*s]
+$('comp').innerHTML=table(['EV/EBITDA','EV/EBIT','P/E','Mean · NOK'],[[...v,v.reduce((a,b)=>a+b)/3].map(x=>f(x))])
 }
-function reset(){$('controls').innerHTML=params.map(([n,min,max,v],i)=>'<label>'+n+'<output id="o'+i+'"></output><input aria-label="'+n+'" type="range" min="'+min+'" max="'+max+'" step="0.5" value="'+v+'" id="p'+i+'"></label>').join('');update()}
-$('quarter').onclick=()=>period(1);$('ytd').onclick=()=>period(3);$('reset').onclick=reset;$('controls').oninput=update;
-$('search').onsubmit=e=>{e.preventDefault();const ok=['ELK','ELK.OL','ELKEM','ELKEM ASA','OSL:ELK'].includes($('query').value.trim().toUpperCase());$('msg').textContent=ok?'Elkem ASA · Q3 2026 loaded.':'No coverage for this ticker yet. The report below is still Elkem ASA.';if(ok)period(1)};
-period(1);reset();
+function simulate(){
+const a=Array.from({length:5000},()=>dcf(0,11+2*Math.random(),6+1.5*Math.random(),1.5+Math.random()).value).sort((x,y)=>x-y)
+const mean=a.reduce((x,y)=>x+y)/a.length,sd=Math.sqrt(a.reduce((s,x)=>s+(x-mean)**2,0)/a.length)
+$('stats').innerHTML=[['Median',(a[2499]+a[2500])/2],['5th percentile',a[249]],['95th percentile',a[4749]],['Std. deviation',sd]].map(([n,v])=>'<article><small>'+n+'</small><strong>'+f(v)+'</strong></article>').join('')
+const start=Math.floor(a[0]/20)*20,bins=Array(Math.floor((a[4999]-start)/20)+1).fill(0)
+a.forEach(x=>bins[Math.floor((x-start)/20)]++)
+$('hist').innerHTML=bins.map((n,i)=>{let l=start+i*20;return '<i class="'+(l<P?'low':'')+'" title="'+l+'–'+(l+20)+' NOK · '+n+' draws" style="height:'+100*n/Math.max(...bins)+'%"></i>'}).join('')
+$('axis').innerHTML='<span>'+start+'</span>NOK per share<span>'+(start+20*bins.length)+'</span>'
+$('summary').textContent='Mean NOK '+f(mean)+' · '+pct(a.filter(x=>x>P).length/50)+' of draws exceed NOK 1,280.'
+}
+// Require documented commercial exposure, not just US sales or industry overlap.
+const exposure={company:null,relationship:null,source:null,estimate:699}
+function usBenchmarks(x){
+ return x && [x.company,x.relationship,x.source].every(v=>typeof v==='string'&&v.trim())&&Number.isFinite(x.estimate)?[['US peers',x.estimate]]:[]
+}
+$('bench').innerHTML=table(['Method','NOK per share','vs. 1,280'],[['DCF',1364.9],['European peers',665.3],...usBenchmarks(exposure)].map(([n,v])=>[n,f(v),pct(100*(v/P-1))]))
+$('cases').onclick=e=>{let b=e.target.closest('button');if(!b)return;let j=+b.dataset.j;$('p0').value=2*j;$('p1').value=12.13+j;update()}
+$('csv').onclick=()=>{let a=document.createElement('a');a.href='data:text/csv;charset=utf-8,'+encodeURIComponent(csv);a.download='KOG-2024-forecast.csv';a.click()}
+$('reset').onclick=()=>{inputs.forEach((p,i)=>$('p'+i).value=p[3]);update()}
+$('controls').oninput=$('premium').oninput=update;$('run').onclick=simulate
+update();simulate()
 </script></html>
