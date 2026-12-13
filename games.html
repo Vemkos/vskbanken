@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Ski Slalom · VSKBank Games</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f4f7f0;color:#103e34;font:16px/1.5 system-ui,sans-serif}.wrap{width:min(1000px,92%);margin:auto}a{color:#135e4c;text-underline-offset:4px}main{padding:30px 0 48px}h1,h2,p{margin:0}h1{font-size:clamp(38px,6vw,68px);letter-spacing:-.065em;line-height:1.06}h2{font-size:23px;letter-spacing:-.03em}.eyebrow{color:#37675c;font:700 11px/1.5 ui-monospace,monospace;letter-spacing:.16em;text-transform:uppercase}.layout{display:grid;grid-template-columns:minmax(0,480px) minmax(220px,1fr);gap:30px;margin-top:22px;align-items:start}.panel,.guide{background:#fffefa;border:1px solid #cadacf;border-radius:17px;overflow:hidden}.guide{padding:21px}.guide p,.intro{color:#47645a;margin-top:8px}.guide p+p{margin-top:14px}.stats{display:flex;justify-content:space-between;gap:12px;padding:9px 15px;font-size:13px;font-weight:625;font-variant-numeric:tabular-nums}.stats b{color:#0d4639;font-size:18px;display:block}.slope{position:relative;background:#e1ece6;overflow:hidden}.slope canvas{width:100%;height:auto;display:block;touch-action:none}.overlay{position:absolute;inset:0;display:grid;place-items:center;background:#e2eee8b3;padding:16px;text-align:center}.overlay[hidden],.sheet button[hidden]{display:none}.overlay.ready{pointer-events:none;align-items:start;padding-top:clamp(12px,5%,28px);background:none}.sheet{width:min(100%,285px);background:#fffefa;border:1px solid #c2d5c9;border-radius:14px;padding:18px;box-shadow:0 6px 28px #103e3421}.sheet p{font-size:14px;margin:5px 0 13px}.controls{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;padding:10px}.controls button{min-width:48px}.controls button:not(:disabled){touch-action:none}button{font:inherit;font-weight:650;border:1px solid #abc7b9;background:#edf4ee;color:#103e34;border-radius:8px;padding:8px 13px;min-height:44px;cursor:pointer}button:not(:disabled):hover{background:#dcece3}button:disabled{opacity:.45;cursor:default}.primary,button.primary:hover{background:#103e34;color:#fff;border-color:#103e34}a:focus-visible,button:focus-visible,canvas:focus-visible{outline:3px solid #087b60;outline-offset:2px}@media(max-width:700px){.layout{grid-template-columns:1fr;gap:14px;margin-top:16px}.panel,.guide{width:min(100%,480px)}main{padding-top:21px}}@media(max-width:420px){.stats{padding:5px 12px}.controls{padding:7px}.guide{padding:15px}}
+*{box-sizing:border-box}body{margin:0;background:#f4f7f0;color:#103e34;font:16px/1.5 system-ui,sans-serif}.wrap{width:min(1000px,92%);margin:auto}a{color:#135e4c;text-underline-offset:4px}main{padding:30px 0 48px}h1,h2,p{margin:0}h1{font-size:clamp(38px,6vw,68px);letter-spacing:-.065em;line-height:1.06}h2{font-size:23px;letter-spacing:-.03em}.eyebrow{color:#37675c;font:700 11px/1.5 ui-monospace,monospace;letter-spacing:.16em;text-transform:uppercase}.layout{display:grid;grid-template-columns:minmax(0,480px) minmax(220px,1fr);gap:30px;margin-top:22px;align-items:start}.panel,.guide{background:#fffefa;border:1px solid #cadacf;border-radius:17px;overflow:hidden}.guide{padding:21px}.game-sidebar{display:grid;gap:14px;min-width:0}.leaderboard-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}.leaderboard-head small{font:700 10px/1.5 ui-monospace,monospace;letter-spacing:.11em;text-transform:uppercase;color:#17634e;background:#e3f1e8;border:1px solid #c7e0d1;border-radius:999px;white-space:nowrap;padding:4px 8px}.leaderboard ol{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:0}.leaderboard li{display:flex;align-items:center;justify-content:space-between;padding:8px 1px;border-top:1px solid #dce7df;font-variant-numeric:tabular-nums}.rank{color:#477662;font:700 12px/1.5 ui-monospace,monospace}.leaderboard strong{font-size:16px}.leaderboard p:last-child{font-size:13px}.leaderboard p[hidden]{display:none}.guide p,.intro{color:#47645a;margin-top:8px}.guide p+p{margin-top:14px}.stats{display:flex;justify-content:space-between;gap:12px;padding:9px 15px;font-size:13px;font-weight:625;font-variant-numeric:tabular-nums}.stats b{color:#0d4639;font-size:18px;display:block}.slope{position:relative;background:#e1ece6;overflow:hidden}.slope canvas{width:100%;height:auto;display:block;touch-action:none}.overlay{position:absolute;inset:0;display:grid;place-items:center;background:#e2eee8b3;padding:16px;text-align:center}.overlay[hidden],.sheet button[hidden]{display:none}.overlay.ready{pointer-events:none;align-items:start;padding-top:clamp(12px,5%,28px);background:none}.sheet{width:min(100%,285px);background:#fffefa;border:1px solid #c2d5c9;border-radius:14px;padding:18px;box-shadow:0 6px 28px #103e3421}.sheet p{font-size:14px;margin:5px 0 13px}.controls{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;padding:10px}.controls button{min-width:48px}.controls button:not(:disabled){touch-action:none}button{font:inherit;font-weight:650;border:1px solid #abc7b9;background:#edf4ee;color:#103e34;border-radius:8px;padding:8px 13px;min-height:44px;cursor:pointer}button:not(:disabled):hover{background:#dcece3}button:disabled{opacity:.45;cursor:default}.primary,button.primary:hover{background:#103e34;color:#fff;border-color:#103e34}a:focus-visible,button:focus-visible,canvas:focus-visible{outline:3px solid #087b60;outline-offset:2px}@media(max-width:700px){.layout{grid-template-columns:1fr;gap:14px;margin-top:16px}.panel,.guide{width:min(100%,480px)}main{padding-top:21px}}@media(max-width:420px){.stats{padding:5px 12px}.controls{padding:7px}.guide{padding:15px}}
 
 html{--nav-height:68px;scroll-padding-top:calc(var(--nav-height) + 12px)}
 header{position:sticky;top:0;z-index:10;background:#faf9f4;box-shadow:0 1px 0 #103e3421;border:0;color:#102f2b}
@@ -40,7 +40,10 @@ header nav a:hover{color:#00765e;text-decoration:underline;text-underline-offset
 <div class="overlay" id="overlay"><div class="sheet"><h2 id="message" role="status">Ready to ski?</h2><p id="detail">Dodge trees and rocks. Earn one point for every meter you ski.</p><button id="start" class="primary" type="button">Start run</button></div></div></div>
 <div class="controls"><button id="left" type="button" aria-label="Ski left" disabled>←</button><button id="pause" type="button" disabled>Pause</button><button id="right" type="button" aria-label="Ski right" disabled>→</button></div>
 </section>
-<aside class="guide"><p class="eyebrow">How to play</p><h2>Stay on your skis</h2><p>Hold <strong>← / →</strong> or <strong>A / D</strong> to steer smoothly. On a phone, press either side of the slope or hold an arrow button.</p><p>Avoid trees and rocks. You score one point for every meter you ski. The longer you last, the faster the slope gets. There’s no finish line.</p><p>Press <strong>P</strong> to pause. Your best score is saved on this device.</p></aside>
+<aside class="game-sidebar" aria-label="Leaderboard and instructions">
+<section class="guide leaderboard" aria-labelledby="leaderboard-title"><div class="leaderboard-head"><div><p class="eyebrow">Leaderboard</p><h2 id="leaderboard-title">Top 5 runs</h2></div><small>All players</small></div>
+<ol id="global-scores" aria-label="Top five scores"></ol><p id="score-status" role="status">Loading scores…</p></section>
+<section class="guide"><p class="eyebrow">How to play</p><h2>Stay on your skis</h2><p>Hold <strong>← / →</strong> or <strong>A / D</strong> to steer smoothly. On a phone, press either side of the slope or hold an arrow button.</p><p>Avoid trees and rocks. You score one point for every meter you ski. The longer you last, the faster the slope gets. There’s no finish line.</p><p>Press <strong>P</strong> to pause. Your personal best is saved on this device. Completed runs can reach the public leaderboard without a name or account.</p></section></aside>
 </div></main></div>
 <script>
 'use strict';
@@ -75,6 +78,39 @@ const el=id=>document.getElementById(id), canvas=el('course'),ctx=canvas.getCont
 const scenery=document.createElement('canvas');scenery.width=W;scenery.height=H;const sc=scenery.getContext('2d');
 let best=0;try{best=Math.max(0,Number(localStorage.getItem(KEY))||0);}catch(_){}
 let s=newRun(),mode='idle',last=null,frame=0,pulse=0,pulseDirection=0;
+const SCORE_API='https://vskbank-ski-slalom-scores.woodsyessay4.chatgpt.site';
+const scoreList=el('global-scores'),scoreStatus=el('score-status'),scoreFormat=new Intl.NumberFormat('en');
+let runTicket=null,scoreEpoch=0,pendingScoreSaves=0;
+async function scoreFetch(path,options={}){
+  const response=await fetch(SCORE_API+path,{...options,credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(6500)});
+  if(!response.ok)throw new Error('Score request failed');
+  return response.json();
+}
+function renderScores(data){
+  if(!Array.isArray(data?.scores))throw new Error('Invalid scoreboard');
+  const rows=data.scores.filter(n=>Number.isInteger(n)&&n>0).slice(0,5);
+  scoreList.replaceChildren(...rows.map((n,index)=>{
+    const item=document.createElement('li'),rank=document.createElement('span'),value=document.createElement('strong');
+    rank.className='rank';rank.textContent='0'+(index+1);value.textContent=scoreFormat.format(n)+' pts';item.append(rank,value);return item;
+  }));
+  scoreStatus.hidden=rows.length>0;if(!rows.length)scoreStatus.textContent='No scores yet. Set the first record.';
+}
+async function refreshScores(){
+  if(pendingScoreSaves)return;
+  const epoch=++scoreEpoch;
+  try{const data=await scoreFetch('/leaderboard');if(epoch===scoreEpoch)renderScores(data);}
+  catch{if(epoch===scoreEpoch){scoreStatus.hidden=false;scoreStatus.textContent='Leaderboard unavailable right now.';}}
+}
+async function saveScore(n,ticket){
+  if(!n)return;
+  pendingScoreSaves++;++scoreEpoch;scoreStatus.hidden=false;scoreStatus.textContent='Saving result…';
+  try{
+    const id=await ticket;if(!id)throw new Error('Run unavailable');
+    const data=await scoreFetch('/score',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,score:n})});
+    ++scoreEpoch;renderScores(data);
+  }catch{scoreStatus.hidden=false;scoreStatus.textContent='Could not save this run online. Your local best is kept.';}
+  finally{pendingScoreSaves--;}
+}
 const keyDirections={arrowleft:-1,a:-1,arrowright:1,d:1},held=new Map(),pointers=new Map();
 function stats(){el('distance').textContent=Math.floor(s.distance)+' pts';el('best').textContent=best+' pts';}
 function buildScenery(){
@@ -113,14 +149,15 @@ function loop(now){
   const direction=values.length?Math.sign(values.reduce((a,b)=>a+b,0)):pulse>0?pulseDirection:0;
   pulse=Math.max(0,pulse-dt);
   tick(s,dt,Math.random,direction);draw();stats();
-  if(s.ended){const d=Math.floor(s.distance);if(d>best){best=d;try{localStorage.setItem(KEY,String(best));}catch(_){}}clearInput();stats();changeMode('over');return;}
+  if(s.ended){const d=Math.floor(s.distance);if(d>best){best=d;try{localStorage.setItem(KEY,String(best));}catch(_){}}clearInput();stats();changeMode('over');void saveScore(d,runTicket);return;}
   frame=requestAnimationFrame(loop);
 }
 function arm(){
-  clearInput();s=newRun();last=null;draw();stats();changeMode('ready');canvas.focus({preventScroll:true});
+  clearInput();s=newRun();runTicket=null;last=null;draw();stats();changeMode('ready');canvas.focus({preventScroll:true});
 }
 function go(){
   if(mode!=='ready'&&mode!=='paused')return;
+  if(mode==='ready')runTicket=scoreFetch('/run',{method:'POST'}).then(data=>data.id??null).catch(()=>null);
   last=null;changeMode('playing');canvas.focus({preventScroll:true});frame=requestAnimationFrame(loop);
 }
 function toggle(){if(mode==='playing'){cancelAnimationFrame(frame);clearInput();changeMode('paused');}else if(mode==='paused'){go();}}
@@ -153,7 +190,8 @@ window.addEventListener('keyup',e=>held.delete(e.key.toLowerCase()));
 function lostFocus(){if(mode==='playing')toggle();else clearInput();}
 window.addEventListener('blur',lostFocus);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)lostFocus();});
-buildScenery();stats();draw();
+buildScenery();stats();draw();void refreshScores();
+window.setInterval(()=>{if(!document.hidden&&mode!=='playing')void refreshScores();},30000);
 </script>
 </body>
 </html>
