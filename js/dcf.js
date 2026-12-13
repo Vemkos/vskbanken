@@ -1,0 +1,296 @@
+// Ordinary script so the research pages also work when opened directly from disk.
+const DCF = (() => {
+  const blend = (start, end, fraction) => start + (end - start) * fraction
+  const clamp = (value, low, high) => Math.max(low, Math.min(high, value))
+
+  // The last explicit year already funds stable growth. Capitalise the next FCFF.
+  function terminalPV(lastCashFlow, rate, growth, discountFactor) {
+    if (![lastCashFlow, rate, growth, discountFactor].every(Number.isFinite) || discountFactor <= 0) {
+      throw new RangeError('Invalid terminal cash flow or discount factor')
+    }
+    if (rate <= growth) throw new RangeError('Terminal WACC must exceed growth')
+    return lastCashFlow * (1 + growth) / (rate - growth) / discountFactor
+  }
+
+  // Fade the explicit investment budget into the cost of funding next year's growth.
+  function transitionInvestment(sales, budget, afterTaxMargin, nextGrowth, roic, fade) {
+    const steadyInvestment = sales * afterTaxMargin * nextGrowth / roic
+    return blend(budget, steadyInvestment, fade)
+  }
+
+  // Solve only within the disclosed interval, with either slope direction.
+  function solve(low, high, difference) {
+    const atLow = difference(low)
+    const atHigh = difference(high)
+    if (atLow === atHigh || atLow * atHigh > 0) return null
+    if (atLow === 0) return low
+    if (atHigh === 0) return high
+    for (let i = 0; i < 50; i++) {
+      const mid = (low + high) / 2
+      if (Math.sign(difference(mid)) === Math.sign(atLow)) low = mid
+      else high = mid
+    }
+    return (low + high) / 2
+  }
+
+  // Use the original FCFF series, including its investment and tax schedule.
+  // A single change from outflows to inflows avoids ambiguous multiple IRRs.
+  function impliedRate(marketEV, { rows, stableGrowth }) {
+    if (marketEV <= 0 || rows.at(-1).cashFlow <= 0) return null
+    let positive = false
+    for (const { cashFlow } of rows) {
+      if (cashFlow > 0) positive = true
+      if (positive && cashFlow < 0) return null
+    }
+    return solve(stableGrowth + 1e-8, 1, rate => {
+      const terminal = terminalPV(rows.at(-1).cashFlow, rate, stableGrowth, 1)
+      return rows.reduceRight((value, row) => (row.cashFlow + value) / (1 + rate), terminal) - marketEV
+    })
+  }
+
+  const byTicker = new Map()
+  function define(sector) {
+    sector.tickers = Object.keys(sector.members)
+    for (const ticker of sector.tickers) {
+      if (byTicker.has(ticker)) throw new Error('Duplicate sector for ' + ticker)
+      if (!industries[sector.members[ticker]]) throw new Error('Missing industry for ' + ticker)
+    }
+    if (!(Number.isInteger(sector.fadeYears) && sector.fadeYears > 0) ||
+        !Number.isFinite(sector.stableGrowth) || sector.stableGrowth < 0 || typeof sector.outlook !== 'function') {
+      throw new Error('Invalid sector policy for ' + sector.id)
+    }
+    for (const ticker of sector.tickers) byTicker.set(ticker, sector)
+  }
+
+  function capitalBudget(sector, industry, company, operating, initialTax) {
+    const { notes, roc } = company
+    const { margin, history } = operating
+    const netMargin = margin * (1 - initialTax)
+    const observed = notes.capitalPerSale ?? history?.capitalPerSale
+    const issuer = netMargin / roc
+    const benchmark = 1 / industry.turnover
+    if (observed != null) {
+      return { funding: notes.capitalPerSale == null ? 'balance' : 'report', capitalPerSale: observed }
+    }
+    switch (sector.funding) {
+      case 'issuer': return { funding: 'issuer', capitalPerSale: issuer }
+      case 'industry': return { funding: 'industry', capitalPerSale: benchmark }
+      case 'mixed': return { funding: 'mixed', capitalPerSale: Math.sqrt(issuer * benchmark) }
+      case 'earnings': return { funding: 'earnings', capitalPerSale: netMargin / Math.sqrt(roc * industry.roc) }
+      default: throw new Error('Unknown investment method')
+    }
+  }
+
+  function assumptions(ticker, listings) {
+    const sector = byTicker.get(ticker)
+    if (!sector || !listings[ticker]) throw new Error('Missing sector or data for ' + ticker)
+    const company = listings[ticker]
+    const { ccy, price, shares, cash, debt, beta, tax, roc, growth, notes } = company
+    const operating = Financials.operatingInputs(company)
+    const { sales, ebit, history, margin } = operating
+    if (![price, shares, sales, ebit, roc].every(v => Number.isFinite(v) && v > 0) ||
+        ![cash, debt, growth].every(Number.isFinite) || debt < 0 || cash < 0 || growth <= -1 ||
+        (tax != null && !(Number.isFinite(tax) && tax >= 0 && tax < 1)) ||
+        (beta != null && !Number.isFinite(beta))) {
+      throw new RangeError('Incomplete or unsupported operating inputs for ' + ticker)
+    }
+    const { riskFree: rf, premium: erp, tax: domestic } = marketInputs[ccy]
+    const industry = industries[sector.members[ticker]]
+    const initialTax = tax ?? domestic
+    const cyclical = sector.cyclical ?? false
+    const finalTax = cyclical ? initialTax : Math.max(initialTax, domestic)
+    const shield = Math.min(initialTax, domestic)
+    // Relever a cash-adjusted industry asset beta once. Use target industry
+    // financing throughout so the quote cannot move the operating valuation.
+    const weight = industry.de / (1 + industry.de)
+    const initialBeta = industry.assetBeta * (1 + (1 - shield) * industry.de)
+    const equityCost = rf + initialBeta * erp + (notes.countryPremium ?? 0)
+    const debtCost = (rf + (notes.spread ?? .02)) * (1 - shield)
+    const rate = equityCost * (1 - weight) + debtCost * weight
+
+    const { funding, capitalPerSale } = capitalBudget(sector, industry, company, operating, initialTax)
+    const initialReturn = margin * (1 - initialTax) / capitalPerSale
+    const outlook = notes.outlook ?? []
+    const forecastYears = 3 + outlook.length
+    const years = forecastYears + sector.fadeYears
+    const initialGrowth = growth
+    const stableGrowth = sector.stableGrowth
+    const salesFactor = (1 + Math.min(0, initialGrowth)) ** 3
+    const cycleFactor = Math.min(1, (rf + industry.assetBeta * erp) / (roc * salesFactor))
+    const peerReturns = sector.tickers.map(t => listings[t]?.roc).filter(v => v > 0)
+    const policy = sector.outlook({
+      margin, industry, history, roc, initialGrowth, rate, cycleFactor, medianReturn: Financials.median(peerReturns)
+    })
+    const exitMargin = notes.normalMargin ?? policy.exitMargin
+    const stableReturn = notes.sectorReturn ?? policy.stableReturn ??
+      Math.max(rate, Math.min(industry.roc, initialReturn, sector.returnCap ?? .12))
+    // Limit the post-forecast transition only. Preserve the actual 3Y outlook,
+    // including large expected declines in freight and service revenue.
+    const bridgeLimit = Math.max(stableGrowth,
+      Math.min(sector.transitionCeiling ?? .15, history?.salesCagr ?? industry.growth, initialReturn))
+    const growthBand = Math.max(.03, history?.growthDeviation ?? 0)
+    const marginBand = Math.max(exitMargin * .15, history?.marginDeviation ?? 0)
+    return {
+      ...company, ticker, sector, industry, sales, ebit, history, snapshotSales: company.sales, snapshotEbit: company.ebit,
+      rf, erp, weight, shield, initialBeta, finalBeta: initialBeta, equityCost, debtCost, rate, finalRate: rate,
+      initialTax, finalTax, years, initialGrowth, stableGrowth, initialReturn, margin, outlook, forecastYears,
+      cyclical, incomeBased: funding === 'earnings', capitalPerSale, funding, bridgeLimit, growthBand, marginBand,
+      exitMargin, stableReturn, marginYears: policy.marginYears ?? years, peerReturn: policy.peerReturn,
+      resetGrowth: policy.resetGrowth ?? false
+    }
+  }
+
+  function project(inputs, shocks = {}, includeRows = false) {
+    const { years, marginYears, initialTax, finalTax, margin, stableReturn, notes,
+      forecastYears, outlook, incomeBased } = inputs
+    const growthShift = shocks.growth ?? 0
+    const growth = inputs.initialGrowth + growthShift
+    const stableGrowth = inputs.stableGrowth + (shocks.stableGrowth ?? 0)
+    const initialReturn = inputs.initialReturn + (shocks.roic ?? 0)
+    const exitMargin = shocks.exitMargin ?? inputs.exitMargin
+    const rateShift = shocks.rate ?? 0
+    const extraInvestment = shocks.investment ?? 0
+    if (![growth, initialReturn, stableReturn, stableGrowth, exitMargin, rateShift, extraInvestment].every(Number.isFinite) ||
+        growth <= -1 || initialReturn <= 0 || stableGrowth < 0 || stableGrowth >= stableReturn ||
+        extraInvestment < -1 || exitMargin < 0 || exitMargin > 1 ||
+        !Number.isInteger(years) || years <= forecastYears || !(marginYears > 0 && marginYears <= years) ||
+        outlook.some(value => !Number.isFinite(value) || value + growthShift <= -1)) {
+      throw new RangeError('Unsupported growth, margin or reinvestment assumptions')
+    }
+    const fadeAt = year => clamp((year - forecastYears) / (years - forecastYears), 0, 1)
+    const lastForecast = (outlook.at(-1) ?? inputs.initialGrowth) + growthShift
+    const bridgeGrowth = inputs.resetGrowth ? stableGrowth : clamp(lastForecast, 0, inputs.bridgeLimit)
+    function growthAt(year) {
+      if (year <= 3) return growth
+      if (year <= forecastYears) return outlook[year - 4] + growthShift
+      return blend(bridgeGrowth, stableGrowth, fadeAt(year))
+    }
+    const capitalPerSale = margin * (1 - initialTax) / initialReturn
+    let sales = inputs.sales
+    let discountFactor = 1
+    let forecastPV = 0
+    let rate, cashFlow
+    const rows = []
+    for (let year = 1; year <= years; year++) {
+      const fade = fadeAt(year)
+      const salesGrowth = growthAt(year)
+      sales *= 1 + salesGrowth
+      const operatingMargin = blend(margin, exitMargin, Math.min(1, year / marginYears))
+      const taxRate = blend(initialTax, finalTax, year / years)
+      const afterTaxMargin = operatingMargin * (1 - taxRate)
+      const nopat = sales * afterTaxMargin
+      const nextGrowth = Math.max(0, growthAt(year + 1))
+      let investment
+      if (incomeBased) {
+        const roic = blend(initialReturn, stableReturn, fade)
+        investment = nopat * nextGrowth / roic * (1 + extraInvestment * (1 - fade))
+      } else {
+        const budget = sales * nextGrowth * capitalPerSale * (1 + extraInvestment)
+        investment = transitionInvestment(sales, budget, afterTaxMargin, nextGrowth, stableReturn, fade)
+      }
+      rate = blend(inputs.rate, inputs.finalRate, fade) + rateShift
+      discountFactor *= 1 + rate
+      cashFlow = nopat - investment
+      const pv = cashFlow / discountFactor
+      forecastPV += pv
+      if (includeRows) rows.push({ year, sales, salesGrowth, operatingMargin, taxRate, nopat, investment, cashFlow, rate, pv })
+    }
+    const terminal = terminalPV(cashFlow, rate, stableGrowth, discountFactor)
+    const enterprise = forecastPV + terminal
+    const equity = enterprise + inputs.cash - inputs.debt + (notes.otherAssets ?? 0)
+    if (!Number.isFinite(equity)) throw new RangeError('Non-finite equity value')
+    const px = Math.max(0, equity / inputs.shares)
+    return { px, rows, forecastPV, terminal, enterprise, equity, exitMargin, stableGrowth, discountFactor }
+  }
+
+  function scenario(inputs, demand, profitability, discount, investment, growth) {
+    return project(inputs, {
+      growth: inputs.growthBand * demand,
+      exitMargin: clamp(inputs.exitMargin + inputs.marginBand * profitability, 0, 1),
+      rate: -.01 * discount,
+      investment: -.20 * investment,
+      stableGrowth: .005 * growth
+    })
+  }
+
+  // Diagnostic only. Neither the quote nor these break-even calculations feed the DCF.
+  function review(inputs, mid) {
+    const { sales, margin, initialTax, rate, cash, debt, notes, shares, price, finalRate } = inputs
+    const netAssets = cash - debt + (notes.otherAssets ?? 0)
+    const nopat = sales * margin * (1 - initialTax)
+    const marketEV = shares * price - netAssets
+    const perShare = enterprise => Math.max(0, (enterprise + netAssets) / shares)
+    const noGrowth = perShare(nopat / rate)
+    const firstInvestment = sales * Math.max(0, inputs.initialGrowth) * inputs.capitalPerSale
+    const unfundedPx = perShare(mid.enterprise - firstInvestment)
+    const last = mid.rows.at(-1)
+    // The present value of one unit of FCFF per unit of forecast revenue,
+    // including the same growth and discounting as the terminal cash flows.
+    let discount = 1
+    let salesPV = terminalPV(last.sales, finalRate, mid.stableGrowth, mid.discountFactor)
+    for (const row of mid.rows) {
+      discount *= 1 + row.rate
+      salesPV += row.sales / discount
+    }
+    const proxies = inputs.filings?.annual.map(row => Financials.cashProxy(row, inputs.shield)).filter(Number.isFinite) ?? []
+    const conversion = {
+      required: marketEV / salesPV, model: mid.enterprise / salesPV,
+      observed: proxies.length >= 3 ? Financials.median(proxies) : null, sample: proxies.length
+    }
+    // To stop after year N, cancel the year-N investment for N+1.
+    const runoff = mid.forecastPV + last.investment / mid.discountFactor
+    const noTerminal = perShare(runoff)
+    // When new capital earns WACC, the N+1 onward perpetuity less its
+    // initial investment is NOPAT_N / WACC. The completed forecast is unchanged.
+    const neutralPx = perShare(runoff + last.nopat / finalRate / mid.discountFactor)
+    const requiredRate = impliedRate(marketEV, mid)
+    const annual = inputs.esef?.annual
+    // Profit attributable to the parent has already borne interest and minorities.
+    // Only compare in the listing currency and over a complete comparable series.
+    const ownerEarnings = inputs.history && annual?.every(r => r.ccy === inputs.ccy && Number.isFinite(r.owners))
+      ? annual.reduce((sum, r) => sum + r.owners, 0) / annual.length : null
+    const ownerPx = ownerEarnings > 0 ? ownerEarnings / inputs.equityCost / shares : null
+    const cycleMargin = inputs.history?.cycleMargin
+    const historicalPx = cycleMargin > 0 && cycleMargin <= 1
+      ? project(inputs, { exitMargin: cycleMargin }).px : null
+    const benchmarkPx = inputs.outlook.length ? null
+      : project(inputs, { growth: inputs.industry.growth - inputs.initialGrowth }).px
+    // Finite-life alternatives for producers. No salvage value or closure cost.
+    const life = inputs.sector.continuationYears?.map(extraYears => {
+      const remaining = ((1 + mid.stableGrowth) / (1 + finalRate)) ** extraYears
+      return { years: last.year + extraYears, px: perShare(runoff + (mid.enterprise - runoff) * (1 - remaining)) }
+    }) ?? null
+    const rateShifts = [-.01, 0, .01]
+    const sensitivity = [-.005, 0, .005].map(stableGrowth =>
+      rateShifts.map(rate => project(inputs, { rate, stableGrowth }).px))
+    const stress = [
+      { name: 'Sales outlook', low: { growth: -inputs.growthBand }, high: { growth: inputs.growthBand } },
+      { name: 'Exit margin', low: { exitMargin: Math.max(0, inputs.exitMargin - inputs.marginBand) },
+        high: { exitMargin: Math.min(1, inputs.exitMargin + inputs.marginBand) } },
+      { name: 'Initial investment', low: { investment: -.2 }, high: { investment: .2 } },
+      { name: 'WACC', low: { rate: -.01 }, high: { rate: .01 } }
+    ].map(({ name, low, high }) => ({ name, low: project(inputs, low).px, high: project(inputs, high).px }))
+    return { marketEV, nopat, noGrowth, neutralPx, noTerminal, sensitivity, stress,
+      requiredRate, benchmarkPx, historicalPx, ownerEarnings, ownerPx, conversion, unfundedPx, life }
+  }
+
+  function evaluate(inputs) {
+    const mid = project(inputs, {}, true)
+    const bear = scenario(inputs, -1, -1, -1, -1, -1)
+    const bull = scenario(inputs, 1, 1, 1, 1, 1)
+    const implied = solve(0, 1, exitMargin => project(inputs, { exitMargin }).equity / inputs.shares - inputs.price)
+    const checks = review(inputs, mid)
+    let seed = 20261211
+    function draw() {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+      return seed / 2147483648 - 1
+    }
+    const sim = Array.from({ length: 5000 }, () => {
+      const demand = draw()
+      return scenario(inputs, demand, .5 * demand + .5 * draw(), draw(), draw(), draw()).px
+    }).sort((a, b) => a - b)
+    return { mid, bear, bull, implied, sim, checks }
+  }
+
+  return { define, assumptions, project, evaluate, terminalPV, transitionInvestment }
+})()

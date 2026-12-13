@@ -1,12 +1,6 @@
 const assert = require('node:assert/strict')
-const { readFileSync } = require('node:fs')
-const { join } = require('node:path')
 const { test } = require('node:test')
-const { runInNewContext } = require('node:vm')
-
-// Load the same two classic scripts as the static site, without a DOM or a build step.
-const source = ['snapshot.js', 'dcf.js'].map(file => readFileSync(join(__dirname, '..', file), 'utf8'))
-const { DCF, listings } = runInNewContext([...source, '({ DCF, listings })'].join(';\n'))
+const { DCF, Financials, listings, industries, marketInputs, filingHistory, esefHistory, reviewFocus, files } = require('../scripts/load-models')
 const inputs = ticker => DCF.assumptions(ticker, listings)
 
 function close(actual, expected) {
@@ -65,35 +59,229 @@ test('industrial milestones and net assets feed the same sector models as other 
   close(elk.cash - elk.debt + elk.notes.otherAssets, -6459 + 4213 - 790 - 130)
 })
 
-test('sector assumptions handle commodity peaks, shrinking freight sales and chip margins', () => {
+test('every listing resolves to one registered sector and one regional industry', () => {
+  const tickers = Object.keys(listings)
+  const sectors = [...new Set(tickers.map(t => inputs(t).sector))]
+  assert.equal(sectors.length, 14)
+  assert.equal(tickers.length, 77)
+  assert.equal(Object.keys(industries).length, 40)
+  assert.deepEqual(sectors.flatMap(s => Array.from(s.tickers)).sort(), tickers.sort())
+  assert.equal(files.filter(file => file.startsWith('js/models/')).length, sectors.length)
+  for (const sector of sectors) assert.ok(files.includes(`js/models/${sector.id}.js`))
+  for (const t of tickers) {
+    const m = inputs(t)
+    assert.equal(m.industry, industries[m.sector.members[t]])
+    assert.equal(m.sector.members[t].slice(0, 2), m.ccy === 'USD' ? 'US' : 'EU')
+    assert.ok(m.rate > m.stableGrowth && m.stableReturn > m.stableGrowth, t)
+    assert.ok(m.exitMargin > 0 && m.exitMargin <= 1, t)
+    assert.ok(m.capitalPerSale > 0, t)
+    close(m.initialReturn * m.capitalPerSale, m.margin * (1 - m.initialTax))
+  }
+  assert.throws(() => DCF.define({ members: { ELK: 'EU17' } }), /Duplicate/)
+  assert.throws(() => DCF.define({ members: { EXTRA: 'BAD' } }), /Missing industry/)
+  assert.throws(() => inputs('UNKNOWN'), /Missing sector/)
+})
+
+test('commodity, shipping and semiconductor rules preserve distinct economics', () => {
   const producer = inputs('EQNR')
-  assert.ok(producer.initialBeta > 1)
   assert.ok(producer.exitMargin < producer.margin)
   close(producer.finalTax, producer.tax)
+  close(producer.stableReturn, producer.rate)
   const freight = inputs('BWLPG')
   const { rows } = DCF.project(freight, {}, true)
   close(rows[0].investment, 0)
+  close(rows[2].sales, 35610 * (1 - .4423) ** 3)
+  close(freight.exitMargin, freight.margin)
+  close(inputs('AKSO').initialGrowth, -.1549)
   close(rows[3].sales / rows[2].sales, 1 + freight.stableGrowth)
   const chips = inputs('NVDA')
-  close(chips.exitMargin, inputs('AMD').exitMargin)
+  const amd = inputs('AMD')
+  close(chips.exitMargin, (10041 + 4224 + 32972 + 81453 + 130387) / (26914 + 26974 + 60922 + 130497 + 215938))
+  assert.ok(chips.exitMargin > amd.exitMargin)
   assert.ok(chips.exitMargin < chips.margin)
-  assert.ok(chips.initialReturn < chips.roc)
+  assert.equal(chips.funding, 'balance')
+  assert.equal(inputs('INTC').funding, 'industry')
+  close(inputs('INTC').exitMargin, (19456 + 2334 + 93 - 11678 - 2214) / (79024 + 63054 + 54228 + 53101 + 52853))
 })
 
-test('price comparison does not anchor the DCF and an unreachable margin is reported', () => {
-  const company = { ...listings.GENO, debt: 0 }
-  const original = DCF.assumptions('GENO', { ...listings, GENO: company })
-  const expensive = DCF.assumptions('GENO', { ...listings, GENO: { ...company, price: 1e6 } })
-  close(DCF.project(original).px, DCF.project(expensive).px)
-  assert.equal(DCF.evaluate(expensive).implied, null)
+test('the quote has no effect on financing, operating value or reinvestment, even with debt', () => {
+  for (const t of Object.keys(listings)) {
+    const m = inputs(t)
+    const revised = DCF.assumptions(t, { ...listings, [t]: { ...listings[t], price: m.price * 12 } })
+    close(revised.rate, m.rate)
+    close(DCF.project(revised).equity, DCF.project(m).equity)
+    const { assetBeta, de } = m.industry
+    const market = marketInputs[m.ccy]
+    const shield = Math.min(m.initialTax, market.tax)
+    const equityBeta = assetBeta * (1 + (1 - shield) * de)
+    const equityCost = market.riskFree + equityBeta * market.premium + (m.notes.countryPremium ?? 0)
+    const debtCost = (market.riskFree + (m.notes.spread ?? .02)) * (1 - shield)
+    close(m.initialBeta, equityBeta)
+    close(m.rate, (equityCost + de * debtCost) / (1 + de))
+  }
+  const company = { ...listings.GENO, price: 1e6 }
+  assert.equal(DCF.evaluate(DCF.assumptions('GENO', { ...listings, GENO: company })).implied, null)
 })
 
-test('reverse DCF reprices the stock and simulations are repeatable', () => {
-  const model = inputs('KOG')
-  const { mid, bear, bull, sim, implied } = DCF.evaluate(model)
-  assert.ok(bear.px < mid.px && mid.px < bull.px)
-  close(DCF.project(model, { exitMargin: implied }).px, model.price)
-  assert.equal(sim.length, 5000)
-  assert.ok(sim.every(Number.isFinite))
-  assert.deepEqual(DCF.evaluate(model).sim, sim)
+test('US figures retain fiscal periods and use reported income only on matching trailing revenue', () => {
+  const tickers = Object.keys(filingHistory)
+  assert.equal(tickers.length, 31)
+  const matched = tickers.filter(t => inputs(t).history.matched)
+  assert.equal(tickers.filter(t => filingHistory[t].interim).length, 20)
+  assert.equal(matched.filter(t => filingHistory[t].interim).length, 17)
+  assert.deepEqual(matched.filter(t => !filingHistory[t].interim), ['AAPL', 'DIS', 'QCOM', 'V'])
+  for (const ticker of tickers) {
+    const m = inputs(ticker)
+    const { annual, interim } = m.filings
+    assert.equal(annual.length, 5)
+    if (interim) assert.ok(interim.priorEnd < annual.at(-1).end && annual.at(-1).end < interim.end)
+    for (const row of annual) {
+      assert.match(row.accn, /^\d{10}-\d\d-\d{6}$/)
+      assert.ok(row.sales > 0)
+      if (row.interest != null) assert.ok(row.interest >= 0 && row.interestTag.startsWith('InterestExpense'))
+    }
+    if (m.history.matched) {
+      assert.ok(Math.abs(m.sales - m.snapshotSales) <= 5)
+      close(m.ebit, annual.at(-1).operating + (interim ? interim.operating - interim.priorOperating : 0))
+    } else {
+      close(m.sales, m.snapshotSales)
+      close(m.ebit, m.snapshotEbit)
+    }
+  }
+  const wmt = inputs('WMT')
+  close(wmt.sales, 713163 + 554523 - 522507)
+  close(wmt.ebit, 29825 + 24646 - 21117)
+  assert.equal(wmt.snapshotEbit, 30350)
+  close(inputs('KO').ebit, 15337)
+  close(inputs('META').ebit, 79380)
+  assert.equal(inputs('COST').history.matched, false)
+  close(inputs('COST').sales, 311610)
+  assert.equal(inputs('IBM').history.operating, null)
+  const missing = { ...wmt.filings, interim: { ...wmt.filings.interim, priorOperating: null } }
+  const fallback = Financials.operatingInputs({ ...listings.WMT, filings: missing })
+  close(fallback.ebit, wmt.snapshotEbit)
+  assert.equal(fallback.history.matched, false)
+})
+
+test('US capital and cash diagnostics never treat a missing value as zero', () => {
+  const wmt = inputs('WMT')
+  const row = wmt.filings.annual.at(-1)
+  close(Financials.tangibleCapital(row), (136083 + 58851 + 11172 - 63061) / 713163)
+  close(Financials.cashProxy(row, wmt.shield), (41565 - 26642 - 3603 + 2318 * .79) / 713163)
+  for (const k of ['interest', 'sbc', 'capex', 'cfo']) {
+    assert.equal(Financials.cashProxy({ ...row, [k]: null }, wmt.shield), null)
+  }
+  assert.equal(Financials.tangibleCapital({ ...row, assets: [1, null, 2, 3] }), null)
+  assert.equal(DCF.evaluate(inputs('AAPL')).checks.conversion.observed, null)
+  assert.equal(DCF.evaluate(wmt).checks.conversion.sample, 5)
+})
+
+test('ESEF series use comparable units and years, and leave the trading currency intact', () => {
+  const tickers = Object.keys(esefHistory)
+  assert.equal(tickers.length, 43)
+  assert.equal(tickers.reduce((n, t) => n + esefHistory[t].annual.length, 0), 208)
+  assert.equal(tickers.filter(t => inputs(t).history?.salesCagr != null).length, 23)
+  assert.equal(tickers.filter(t => inputs(t).history?.cycleMargin != null).length, 18)
+  for (const t of tickers) {
+    const m = inputs(t)
+    assert.equal(m.ccy, 'NOK')
+    close(m.sales, m.snapshotSales)
+    assert.match(m.esef.lei, /^[A-Z0-9]{20}$/)
+    for (const r of m.esef.annual) {
+      assert.match(r.source, /^[\w%./-]+$/)
+      assert.ok(!r.source.includes('..'))
+    }
+  }
+  assert.equal(inputs('TOM').history, null) // NOK and EUR
+  assert.equal(inputs('KOG').history, null) // changed scope
+  assert.equal(inputs('BOUV').history, null) // calendar gap
+  assert.equal(inputs('AKSO').history, null) // filing issue
+  assert.equal(inputs('MOWI').history.cycleMargin, null)
+  assert.equal(inputs('OKEA').esef, undefined) // Okeanis is a different issuer
+  const nod = inputs('NOD')
+  close(nod.margin, (23.191 + 59.7 - 21.586) / (667.619 + 646.478 - 498.110))
+  close(nod.exitMargin, 59.7 / 646.478)
+  close(nod.capitalPerSale, (233.7 + 45.004 + 39.234 + 56.056 + 49.591) / 815.987)
+  assert.equal(nod.funding, 'report')
+  const lsg = inputs('LSG')
+  const throughCycle = (3604.087 + 4283.045 + 3227.374 + 2964.266 + 1059.155) /
+    (23073.28 + 26645.877 + 30869.712 + 31124.691 + 34363.832)
+  close(lsg.exitMargin, (throughCycle + 1600 / 33280) / 2)
+  const mowi = inputs('MOWI')
+  close(mowi.exitMargin / mowi.margin, (mowi.roc + .0684) / (2 * mowi.roc))
+  assert.equal(DCF.evaluate(inputs('BAKKA')).checks.ownerPx, null) // DKK earnings, NOK shares
+})
+
+test('finite production stops funding expansion in its final year and omits the perpetuity', () => {
+  const m = inputs('OKEA')
+  const { mid, checks } = DCF.evaluate(m)
+  const last = mid.rows.at(-1)
+  for (const item of checks.life) {
+    let pv = mid.forecastPV
+    let discount = mid.discountFactor
+    let profit = last.nopat
+    for (let year = last.year + 1; year <= item.years; year++) {
+      profit *= 1 + m.stableGrowth
+      discount *= 1 + m.rate
+      pv += profit * (1 - m.stableGrowth / m.stableReturn) / discount
+    }
+    pv += profit * m.stableGrowth / m.stableReturn / discount
+    close(item.px, (pv + m.cash - m.debt) / m.shares)
+  }
+  close(checks.noTerminal, checks.life[0].px)
+  assert.ok(checks.life.at(-1).px < mid.px)
+  close(checks.neutralPx, mid.px)
+  const retail = inputs('WMT')
+  const result = DCF.evaluate(retail)
+  const end = result.mid.rows.at(-1)
+  const pv = result.mid.forecastPV - end.pv + end.nopat * (1 + 1 / retail.rate) / result.mid.discountFactor
+  close(result.checks.neutralPx, (pv + retail.cash - retail.debt) / retail.shares)
+})
+
+test('negative residual is retained and parent earnings are never charged twice for debt', () => {
+  const m = inputs('SCATC')
+  const { mid, checks } = DCF.evaluate(m)
+  assert.ok(mid.forecastPV < 0 && mid.enterprise > 0 && mid.equity < 0)
+  assert.equal(mid.px, 0)
+  close(checks.ownerEarnings, (388 - 1334 + 628 + 1309 + 978) / 5)
+  close(checks.ownerPx, checks.ownerEarnings / m.equityCost / m.shares)
+})
+
+test('unsupported inputs fail explicitly before an estimate is displayed', () => {
+  const m = inputs('MSFT')
+  for (const [key, value] of Object.entries({ price: 0, shares: 0, roc: null, tax: 1, cash: -1, debt: NaN, growth: Infinity })) {
+    assert.throws(() => DCF.assumptions('MSFT', { ...listings, MSFT: { ...listings.MSFT, [key]: value } }), /inputs/)
+  }
+  for (const shock of [{ exitMargin: 1.2 }, { growth: -2 }, { investment: -1.01 }, { roic: -10 }, { stableGrowth: .3 }]) {
+    assert.throws(() => DCF.project(m, shock), /Unsupported/)
+  }
+  assert.throws(() => DCF.project(m, { rate: -m.rate }), /WACC/)
+})
+
+test('all model cases are finite, and reverse diagnostics independently reprice enterprise value', () => {
+  for (const t of Object.keys(listings)) {
+    const m = inputs(t)
+    const { mid, bear, bull, sim, implied, checks } = DCF.evaluate(m)
+    assert.ok(bear.px <= mid.px && mid.px <= bull.px, t)
+    assert.equal(sim.length, 5000)
+    assert.ok(sim.every((px, i) => Number.isFinite(px) && px >= 0 && (!i || px >= sim[i - 1])), t)
+    if (Math.abs(mid.px / m.price - 1) >= .5) assert.ok(reviewFocus[t], t)
+    if (implied != null) close(DCF.project(m, { exitMargin: implied }).px, m.price)
+    if (checks.requiredRate != null) {
+      const required = checks.requiredRate
+      const throughYear = mid.rows.reduce((sum, r) => sum + r.cashFlow / (1 + required) ** r.year, 0)
+      const beyond = mid.rows.at(-1).cashFlow * (1 + m.stableGrowth) /
+        (required - m.stableGrowth) / (1 + required) ** m.years
+      close(throughYear + beyond, m.price * m.shares + m.debt - m.cash - (m.notes.otherAssets ?? 0))
+    }
+    close(checks.conversion.model / checks.conversion.required, mid.enterprise / checks.marketEV)
+    close(checks.sensitivity[1][1], mid.px)
+    for (const row of checks.sensitivity) assert.ok(row.every(Number.isFinite))
+    for (const r of checks.stress) assert.ok(Number.isFinite(r.low) && Number.isFinite(r.high))
+    const investment = checks.stress.find(r => r.name === 'Initial investment')
+    assert.ok(investment.low >= investment.high, t)
+  }
+  assert.equal(DCF.evaluate(inputs('TSLA')).implied, null)
+  const kog = inputs('KOG')
+  assert.deepEqual(DCF.evaluate(kog).sim, DCF.evaluate(kog).sim)
 })

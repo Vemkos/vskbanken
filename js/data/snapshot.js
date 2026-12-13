@@ -25,7 +25,15 @@ const snapshot = {
   "NORBT": ["Norbit ASA", "NOK", "Dec 11, 2026", 182.7, 63.98, 3030, 654.9, 191.4, 1070, 0.48, 0.21600000000000003, 0.2681, 0.19469999999999998],
   "VEI": ["Veidekke ASA", "NOK", "Dec 11, 2026", 238.5, 135.48, 45890, 2260, 4860, 153, 0.74, 0.2107, 0.5766, 0.0575],
   "SNI": ["Stolt-Nielsen", "NOK", "Dec 11, 2026", 331.5, 53.12, 27330, 2990, 2029.9999999999998, 21830, -0.55, 0.1041, 0.059800000000000006, 0.0438],
-  "NOD": ["Nordic Semiconductor ASA", "NOK", "Dec 11, 2026", 177.1, 198.46, 7830, 607.16, 2560, 1440, 1.05, null, 0.1107, 0.1966],
+  "NOD": ["Nordic Semiconductor ASA", "NOK", "Dec 11, 2026", 177.1, 198.46, 7830, 607.16, 2560, 1440, 1.05, null, 0.1107, 0.1966, {
+    // Q3 2026, pp. 14–17 and the NWC reconciliation. Ratios use USD millions throughout.
+    operatingMargin: (23.191 + 59.700 - 21.586) / (667.619 + 646.478 - 498.110),
+    normalMargin: 59.700 / 646.478,
+    capitalPerSale: (233.7 + 45.004 + 39.234 + 56.056 + 49.591) / (667.619 + 646.478 - 498.110),
+    source: 'https://www.nordicsemi.com/-/media/Investor-Relations-and-QA/Quartely-Reports/2026/NOD-Q3-2026_Report.pdf',
+    sourceLabel: 'Q3 2026 report (PDF)',
+    basis: 'In USD millions, FY 2025 plus nine months of 2026 less nine months of 2025 gives sales of 815.99 and operating profit of 61.31. The nine-month EBIT margin is the recovery case. Capital includes working capital, fixed assets, leased assets, capitalised development and software. Only ratios transfer to the NOK model.'
+  }],
   "WAWI": ["Wallenius Wilhelmsen ASA", "NOK", "Dec 11, 2026", 166.5, 440.02, 50070, 8080, 5040, 25380, 0.9, 0.0487, 0.1499, 0.0152],
   "BONHR": ["Bonheur ASA", "NOK", "Dec 11, 2026", 287, 42.53, 12460, 2400, 7080, 7070, 0.42, 0.16, 0.1557, -0.0001],
   "LINK": ["LINK Mobility Group Holding ASA", "NOK", "Dec 11, 2026", 24.46, 282.32, 8050.000000000001, 506.53, 721.31, 2770, 1.06, 0.23760000000000003, 0.0567, 0.1002],
@@ -78,7 +86,7 @@ const snapshot = {
   "KOG": ["Kongsberg Gruppen ASA", "NOK", "Dec 11, 2026", 387.8, 879.609245, 39263, 6483,
     3477 + 2888, 3477, .767111207, .198, (6483 / 39263) * (1 - .198) / (1309 / 7701),
     (100000 * (29670 / 30951) / 39263) ** (1 / 3) - 1, {
-      otherAssets: 5235 - 1188, sectorReturn: .13720753, spread: .0136, countryPremium: .00405544,
+      otherAssets: 5235 - 1188, capitalPerSale: 1309 / 7701, sectorReturn: .13720753, spread: .0136, countryPremium: .00405544,
       outlook: Array(4).fill((150 / 100) ** .25 - 1), normalMargin: .16210705,
       source: 'research.html#report',
       basis: 'Continuing operations. The 2029 and 2033 sales ambitions of NOK 100bn and 150bn are scaled to IFRS at 29,670 / 30,951. Years 4–7 assume 10.67% annual growth. The exit margin uses the nine-month segment mix adjustment. Initial ROIC uses NOK 1,309m of net investment per NOK 7,701m of sales growth. Other assets include associates less minorities.'
@@ -93,5 +101,7 @@ const snapshot = {
 
 const listings = Object.fromEntries(Object.entries(snapshot).map(([ticker, values]) => {
   const [name, ccy, date, price, shares, sales, ebit, cash, debt, beta, tax, roc, growth, notes = {}] = values
-  return [ticker, { name, ccy, date, price, shares, sales, ebit, cash, debt, beta, tax, roc, growth, notes }]
+  const filings = filingHistory[ticker]
+  const esef = esefHistory[ticker]
+  return [ticker, { name, ccy, date, price, shares, sales, ebit, cash, debt, beta, tax, roc, growth, notes, filings, esef }]
 }))

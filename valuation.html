@@ -66,6 +66,26 @@ article:first-child,.dark{background:rgba(16,62,52,.96)}
 .company-directory summary::after{content:"";width:9px;height:9px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}
 .company-directory[open] summary::after{transform:translateY(2px) rotate(225deg)}
 .company-directory p{margin-top:12px}
+#answer .scroll{min-width:0}
+#answer .grid{gap:16px 32px}
+#answer .review h3{font-size:17px;letter-spacing:-.025em}
+#answer .warning{margin-top:12px;padding:10px 14px;border-left:3px solid #bb7a3e;background:#fbf3e7;color:#744125;border-radius:0 8px 8px 0;font-size:14px}
+#answer .watch{border-top:1px solid #103e3426;margin-top:18px;padding-top:14px}
+#answer td.active{background:#d8ede3}
+#answer details[open]>summary{margin-bottom:10px}
+#answer details>summary{color:#115747;width:fit-content}
+#answer details>summary:hover{text-decoration:underline;text-underline-offset:4px}
+#answer .scroll+p{margin-top:0}
+#answer #matrix table{margin-bottom:16px}
+#answer #matrix td,#answer #matrix th{padding:9px 5px;font-size:14px}
+#lab details{margin:0}
+#lab input{margin:4px 0 12px}
+#lab label{margin:4px 0;font-weight:500}
+#lab button{margin-top:14px;background:#f1fff8;color:#103e34}
+#lab .dark strong{font-size:clamp(26px,4vw,40px)}
+#lab .dark .row{font-size:14px}
+@media(max-width:780px){#answer .grid{gap:10px}#answer #matrix td,#answer #matrix th{font-size:12px;padding:9px 3px}}
+@media(max-width:420px){#answer td,#answer th{font-size:12px;padding:8px 4px}#answer #matrix th:first-child{white-space:normal}}
 @media(max-width:900px){.brief{grid-template-columns:1fr;gap:14px}#terrain{width:90%}}
 @media(max-width:680px){main{width:92%}#terrain{width:100%;mask-image:linear-gradient(160deg,transparent 15%,#000 58%)}footer.wrap{font-size:12px}.brief .scroll>div{min-width:0}.brief td,.brief th{font-size:11px;padding:7px 2px}}
 </style><style>
@@ -100,8 +120,11 @@ article:first-child,.dark{background:rgba(16,62,52,.96)}
     <ul>
       <li>Company financials, prices and growth forecasts · <a href="https://stockanalysis.com/">Stock Analysis</a></li>
       <li>Company reports for Q3 2026 · <a href="https://www.kongsberg.com/investor-relations/financial-calendar/Q-3/2026/">Kongsberg Gruppen</a> and <a href="https://mb.cision.com/Main/16930/4417008/4344420.pdf">Elkem (PDF)</a></li>
-      <li>Industry returns and risk premiums · <a href="https://pages.stern.nyu.edu/~adamodar/">Aswath Damodaran, NYU Stern</a></li>
-      <li>10-year government bond yields · <a href="https://fred.stlouisfed.org/series/DGS10">United States (FRED)</a> and <a href="https://uk.investing.com/rates-bonds/norway-10-year-bond-yield-historical-data">Norway (Investing.com)</a></li>
+      <li>US annual and interim figures · archived <a href="https://www.sec.gov/edgar/search/">SEC filings</a> and <a href="https://github.com/weightedshares/sp500-buybacks-sbc-open-dataset">WeightedShares</a></li>
+      <li>Oslo annual figures · <a href="https://filings.xbrl.org/">ESEF filings</a> compiled by <a href="https://github.com/LordBalouch/borsagent">Borsagent</a></li>
+      <li>Industry data, US Treasury yield and implied equity risk premium · <a href="https://pages.stern.nyu.edu/~adamodar/">Aswath Damodaran, NYU Stern</a></li>
+      <li>Norwegian 10-year government bond yield · <a href="https://uk.investing.com/rates-bonds/norway-10-year-bond-yield-historical-data">Investing.com</a></li>
+      <li><a href="https://github.com/Vemkos/vskbanken/blob/main/FINANCIALS.md">Model assumptions, company reports and data sources</a>. Figures are dated snapshots and may differ from live market data.</li>
     </ul>
   </details>
 </div>
@@ -113,175 +136,26 @@ article:first-child,.dark{background:rgba(16,62,52,.96)}
 </details>
 </main><footer class="wrap"><div class="contact"><span>© Vemund Skeime Kostøl</span><a href="mailto:vemund.skeime@gmail.com">vemund.skeime@gmail.com</a></div><a href="#home">Back to top ↑</a></footer></div>
 
-<script src="snapshot.js"></script>
-<script src="dcf.js"></script>
-<script type="module">
-const symbols = Object.keys(listings).sort()
-const root = document.querySelector('#answer')
-const field = document.querySelector('#symbol')
-const num = value => value.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-const pct = value => num(100 * value) + '%'
-
-function table(head, rows) {
-  const headers = head.map(label => `<th>${label}</th>`).join('')
-  const body = rows.map(row => '<tr>' + row.map(value => `<td>${value}</td>`).join('') + '</tr>').join('')
-  return `<div class="scroll"><table><thead><tr>${headers}</tr></thead><tbody>${body}</tbody></table></div>`
-}
-
-function sectorNote(inputs) {
-  const { sector, peerMargin, peerReturn, notes, marginYears, stableReturn } = inputs
-  switch (sector.method) {
-    case 'industrial':
-      if (notes.normalMargin != null) return 'Sales follow the published capacity ambitions. The margin moves toward the segment benchmark as new capacity comes online.'
-      return `New capacity requires investment. The target margin weights new sales at the midpoint of the company’s margin and the industry median of ${pct(peerMargin)}.`
-    case 'energy':
-      return 'The model retains the effective tax rate. It assumes existing reserves retain part of their cost advantage as excess returns fade.'
-    case 'cycle':
-      if (notes.normalMargin != null) return `Operating margin recovers toward the segment benchmark over ${marginYears} years.`
-      return `Returns above the cost of operating capital (${pct(stableReturn)}) fade over ${marginYears} years. The model allows for any forecast sales decline before reducing the margin.`
-    case 'freight':
-      return 'Freight rates can distort both sales and profitability. Peak returns fade over seven years, with sales growing at the stable rate after year three.'
-    case 'seafood':
-      return `At constant capital per unit of sales, profitability closes half the gap to the seafood group’s median ROIC of ${pct(peerReturn)}.`
-    case 'chips':
-      return `Margins and returns on new capital converge to the semiconductor medians of ${pct(peerMargin)} and ${pct(peerReturn)}, respectively.`
-    case 'franchise':
-      return 'The model assumes the business sustains its operating margin while growth and returns on new investment settle over 15 years.'
-    case 'retail':
-      return 'Investment follows sales volume at the company’s capital intensity. Margins hold at the trailing level as growth slows over 15 years.'
-    case 'capacity':
-      return 'Growth requires additional capacity. The model estimates investment per unit of new sales from the after-tax operating margin and initial ROIC.'
-  }
-}
-
-function marginMethod({ sector, cyclical, notes }) {
-  if (notes.normalMargin != null) return 'The target margin comes from the segment estimates in the Q3 research report.'
-  if (cyclical) {
-    const rule = sector.method === 'energy'
-      ? 'The exit margin uses the square root of that ratio to allow for persistent cost advantages.'
-      : 'The exit margin uses that ratio directly.'
-    return 'The model divides the unlevered market return by trailing ROIC, adjusted for any three-year sales contraction. The ratio is capped at 1. ' + rule
-  }
-  if (sector.method === 'industrial') return 'New capacity is measured by the share of year-three sales above trailing sales. The rest retains its current EBIT margin.'
-  if (sector.method === 'chips') return 'Initial incremental ROIC is the geometric mean of the bounded company return and the sector median.'
-  return ''
-}
-
-function show(ticker) {
-  const inputs = DCF.assumptions(ticker, listings)
-  const { mid, bear, bull, sim, implied } = DCF.evaluate(inputs)
-  const { name, ccy, date, price, shares, sales, ebit, cash, debt, beta, tax, roc, growth, notes,
-    rf, erp, weight, shield, rate, finalRate, initialBeta, finalBeta, initialTax, finalTax, margin,
-    initialGrowth, stableGrowth, initialReturn, stableReturn, exitMargin, years, sector,
-    forecastYears, incomeBased, cyclical } = inputs
-  const listing = ccy === 'USD' ? 'stocks/' + ticker.toLowerCase() : 'quote/osl/' + ticker
-  const source = notes.source
-    ? `<a href="${notes.source}">Q3 figures and prototype</a>`
-    : `<a href="https://stockanalysis.com/${listing}/statistics/" target="_blank" rel="noopener">Stock Analysis</a>`
-  const impliedText = implied == null
-    ? 'No exit margin between 0% and 100% matches the price under these assumptions.'
-    : `Matching the price requires an exit EBIT margin of ${pct(implied)}, compared with ${pct(exitMargin)} in the base case.`
-  const terminalShare = mid.enterprise > 0 ? pct(mid.terminal / mid.enterprise) : '—'
-  const warnings = []
-  if (mid.forecastPV < 0) warnings.push('Investment exceeds after-tax operating profit in present value terms. The forecast period has negative net cash flow.')
-  if (price < bear.px || price > bull.px) warnings.push('The reference price is outside the scenario range.')
-  const investmentNote = incomeBased
-    ? 'Reinvestment equals NOPAT times next year’s positive sales growth divided by incremental ROIC. ROIC moves from the initial return to the stable return.'
-    : `Initial investment is ${num(margin * (1 - initialTax) / initialReturn)} per unit of additional sales. From year ${forecastYears + 1} the budget gradually shifts to NOPAT times next year’s positive growth divided by stable ROIC.`
-  const betaNote = cyclical
-    ? 'The model uses an operating beta of 1 adjusted for debt and its tax shield. Historical equity beta is shown for comparison.'
-    : 'Initial equity beta is 67% historical and 33% market, bounded at 0.65–2.00. Missing beta defaults to 1.'
-  const growthNote = sector.method === 'freight'
-    ? 'After year three, sales grow at the stable rate.'
-    : `From year ${forecastYears + 1}, growth fades from a 0–15% range to the stable rate.`
-  const flows = mid.rows.map(row => [
-    row.year, num(row.sales), pct(row.operatingMargin), num(row.nopat), num(row.investment),
-    num(row.cashFlow), pct(row.rate), num(row.pv)
-  ])
-  root.innerHTML = `
-    <div class="intro"><small>${ticker} · ${ccy} · ${sector.name} DCF</small>
-      <h2>${name}</h2><p>Data snapshot · ${date} · ${source}</p>
-    </div>
-    <section class="signal">
-      <div><small>Model value</small><strong>${num(mid.px)}</strong></div>
-      <div><small>Price</small><strong>${num(price)}</strong></div>
-      <div><small>Difference</small><strong>${pct(mid.px / price - 1)}</strong></div>
-      <div><small>Initial WACC</small><strong>${pct(rate)}</strong></div>
-      <p class="muted">Per share in ${ccy}. ${sectorNote(inputs)}</p>
-    </section>
-    <section><h2>Scenario range</h2>
-      ${table(['Case', 'Exit EBIT margin', 'Value', 'vs price'], [bear, mid, bull].map((v, i) =>
-        [['Bear', 'Base', 'Bull'][i], pct(v.exitMargin), num(v.px), pct(v.px / price - 1)]))}
-      ${warnings.length ? `<p class="down">${warnings.join(' ')}</p>` : ''}
-      <p><b>Reverse DCF</b> · ${impliedText} Sales and discount rates stay fixed. Reinvestment follows the same sector rules.</p>
-      <p><b>5,000 simulations</b> · P5 ${num(sim[250])} · Median ${num(sim[2500])} · P95 ${num(sim[4749])}</p>
-    </section>
-    <section><h2>Operating assumptions</h2>
-      ${table(['Driver', 'Snapshot', 'Year 1', 'Year ' + years], [
-        ['Sales growth', pct(growth), pct(initialGrowth), pct(stableGrowth)],
-        ['EBIT margin', pct(margin), pct(mid.rows[0].operatingMargin), pct(exitMargin)],
-        ['ROIC', pct(roc), pct(initialReturn), pct(stableReturn)],
-        ['Tax rate', tax == null ? '—' : pct(tax), pct(mid.rows[0].taxRate), pct(finalTax)],
-        ['Equity beta', beta == null ? '—' : num(beta), num(initialBeta), num(finalBeta)],
-        ['WACC', '—', pct(rate), pct(finalRate)]
-      ])}
-      <p class="muted">${notes.basis ?? 'The snapshot uses forecast three-year sales growth, trailing EBIT, historical ROIC and five-year beta.'}
-        ${tax == null ? 'Missing tax uses the domestic rate.' : ''}
-        ${inputs.peerMargin == null && inputs.peerReturn == null ? '' : 'Sector sample · ' + sector.tickers.join(', ') + '.'}</p>
-      <details><summary>Growth, capital costs and scenarios</summary>
-        <p>The first three years use the sales outlook with a −15% floor. ${growthNote} ${marginMethod(inputs)}</p>
-        <p>The initial ROIC input is bounded at 7–100%. ${investmentNote} The model assumes capacity for year one is already funded. Falling sales release no capital.</p>
-        <p>${years === 15 ? 'The longer forecast assumes 3% stable growth, 12–20% stable ROIC and a mature equity beta of 0.8–1.' : 'The stable growth assumption is 2%.'}
-          ${cyclical ? 'The model retains the reported effective tax rate.' : 'Tax rates below the domestic proxy rise gradually to that rate.'}</p>
-        <p>${betaNote} Risk-free rate ${pct(rf)} · Equity risk premium ${pct(erp)} · Country premium ${pct(notes.countryPremium ?? 0)} · Debt weight ${pct(weight)} · Debt spread ${pct(notes.spread ?? .02)} · Debt tax shield ${pct(shield)}.
-          December 1 rate assumptions. <a href="https://pages.stern.nyu.edu/~adamodar/">Damodaran</a> · <a href="https://fred.stlouisfed.org/series/DGS10">US Treasury</a></p>
-        <p>Scenarios combine ±3 pp initial growth, ±1 pp WACC, ±15% relative exit EBIT margin, ±1.5 pp starting ROIC and ±0.5 pp stable growth.
-          Simulations sample these ranges uniformly and share half the margin shock with growth. The percentiles describe model sensitivities. The assumptions have not been backtested.</p>
-      </details>
-    </section>
-    <section><h2>From cash flow to equity</h2>
-      <p>Amounts in millions of ${ccy}, shares in millions. Trailing sales ${num(sales)} · EBIT ${num(ebit)}.</p>
-      ${table(['Forecast PV', 'Terminal PV', 'Enterprise value', 'Cash', 'Debt', 'Other net assets', 'Equity', 'Shares'], [[
-        mid.forecastPV, mid.terminal, mid.enterprise, cash, debt, notes.otherAssets ?? 0, mid.equity, shares
-      ].map(num)])}
-      <p class="muted">Terminal value accounts for ${terminalShare} of enterprise value. Add cash and other net assets to enterprise value, subtract debt and divide by shares. Per-share value is floored at zero.</p>
-      <details><summary>Annual cash flows and methodology</summary>
-        ${table(['Year', 'Sales', 'EBIT margin', 'NOPAT', 'Reinvestment', 'FCFF', 'WACC', 'PV'], flows)}
-        <p>FCFF equals after-tax operating profit (NOPAT) less reinvestment. Each cash flow is discounted at the cumulative annual rates. The final cash flow grows by ${pct(stableGrowth)} for one year, then is divided by the spread between mature WACC and stable growth and discounted back ${years} years.</p>
-      </details>
-    </section>`
-}
-
-function normalize(value) {
-  const symbol = value.trim().toUpperCase().replace(/^OSL:|^\$/, '').replace(/\.OL$/, '').trim()
-  return symbol === 'ELKM' ? 'ELK' : symbol
-}
-const raw = new URLSearchParams(location.search).get('ticker')?.trim() || ''
-const query = normalize(raw)
-const ticker = Object.hasOwn(listings, query) ? query : symbols.find(key =>
-  normalize(listings[key].name).replace(/ ASA$/, '') === query.replace(/ ASA$/, ''))
-if (ticker) {
-  field.value = ticker
-  show(ticker)
-} else if (raw) {
-  field.value = raw
-  root.textContent = 'This ticker is outside current coverage. Open the company directory below to see available tickers.'
-}
-
-const directory = document.querySelector('#directory')
-function list(filter = '') {
-  const term = normalize(filter)
-  directory.replaceChildren()
-  for (const key of symbols) {
-    const label = listings[key].name
-    if (!(key + ' ' + label).toUpperCase().includes(term)) continue
-    const link = document.createElement('a')
-    link.href = '?ticker=' + key
-    link.textContent = key + ' · ' + label
-    directory.append(link)
-  }
-  if (!directory.children.length) directory.textContent = 'No match in current coverage.'
-}
-list()
-field.addEventListener('input', () => list(field.value))
-</script></html>
+<script src="js/data/filings.js"></script>
+<script src="js/data/esef.js"></script>
+<script src="js/data/snapshot.js"></script>
+<script src="js/data/industries.js"></script>
+<script src="js/financials.js"></script>
+<script src="js/dcf.js"></script>
+<script src="js/models/industrials.js"></script>
+<script src="js/models/engineering.js"></script>
+<script src="js/models/infrastructure.js"></script>
+<script src="js/models/healthcare.js"></script>
+<script src="js/models/energy.js"></script>
+<script src="js/models/materials.js"></script>
+<script src="js/models/offshore.js"></script>
+<script src="js/models/shipping.js"></script>
+<script src="js/models/seafood.js"></script>
+<script src="js/models/semiconductors.js"></script>
+<script src="js/models/software.js"></script>
+<script src="js/models/payments.js"></script>
+<script src="js/models/consumer.js"></script>
+<script src="js/models/retail.js"></script>
+<script src="js/data/review.js"></script>
+<script src="js/valuation.js"></script>
+</html>

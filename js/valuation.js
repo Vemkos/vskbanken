@@ -1,0 +1,419 @@
+// Browser UI. The sector files and calculation engine are independent of the DOM.
+;(() => {
+  const symbols = Object.keys(listings).sort()
+  const root = document.querySelector('#answer')
+  const field = document.querySelector('#symbol')
+  const format = new Intl.NumberFormat('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  const num = value => value == null ? '—' : format.format(value)
+  const pct = value => value == null ? '—' : num(100 * value) + '%'
+  const pp = value => num(100 * value) + ' pp'
+  const quote = value => value > 0 ? num(value) : 'Uncovered'
+  const difference = (value, price) => value > 0 ? pct(value / price - 1) : '—'
+
+  function table(head, rows, highlight) {
+    const headers = head.map(label => `<th scope="col">${label}</th>`).join('')
+    const body = rows.map((row, i) => '<tr>' + row.map((value, j) =>
+      `<td${highlight?.(i, j) ? ' class="active"' : ''}>${value}</td>`).join('') + '</tr>').join('')
+    return `<div class="scroll"><table><thead><tr>${headers}</tr></thead><tbody>${body}</tbody></table></div>`
+  }
+
+  function cashTest({ conversion }) {
+    const { model, required, observed, sample } = conversion
+    return `<details class="cash-check">
+      <summary>Cash flow per unit of sales</summary>
+      <p>The reference price requires a constant free cash flow margin of <b>${pct(required)}</b>. The model’s discounted cash flows are equivalent to <b>${pct(model)}</b> of sales.</p>
+      <p>For both figures, divide enterprise value by the present value of forecast sales, including continuing sales after the final year. A higher margin means more revenue must turn into free cash after reinvestment.</p>
+      ${observed == null ? '' : `<p>The historical cash margin after adjusting for interest and stock-based pay was <b>${pct(observed)}</b> at the median of ${sample} fiscal years. Different growth rates, investment needs and financing make this an approximate comparison.</p>`}
+    </details>`
+  }
+
+  function overview(inputs, { mid, bear, bull, implied, checks }) {
+    const { ticker, ccy, price, years, margin, rate, initialGrowth, exitMargin, sector, history, sales, industry } = inputs
+    const third = mid.rows[2]
+    const gap = mid.px / price - 1
+    const warnings = []
+    if (mid.equity <= 0) {
+      warnings.push(`Net claims exceed operating value by ${num(-mid.equity)} million ${ccy}. The model cannot establish a positive share value. This is not a forecast of a total loss.`)
+    } else if (Math.abs(gap) >= .50) {
+      warnings.push('The model differs from the reference price by at least 50%. Review the assumptions before interpreting this gap.')
+    }
+    if (Math.abs(third.sales / sales - 1) > .75 && initialGrowth < 0) {
+      warnings.push(`The outlook implies a ${pct(1 - third.sales / sales)} sales decline in three years. Check the forecast period and revenue definition.`)
+    }
+    if (mid.forecastPV < 0) warnings.push(`The first ${years} years have negative combined present value. All positive enterprise value comes from later cash flows.`)
+    else if (mid.terminal > .8 * mid.enterprise) warnings.push(`Cash flows beyond year ${years} account for ${pct(mid.terminal / mid.enterprise)} of enterprise value.`)
+    if (price < Math.min(bear.px, bull.px) || price > Math.max(bear.px, bull.px)) {
+      warnings.push('The reference price falls outside the bear and bull cases.')
+    }
+    const peak = history?.peakMargin
+    const requiredMargin = implied == null
+      ? 'No exit margin from 0% to 100% can explain the price under this sales and investment model.'
+      : `An exit margin of <b>${pct(implied)}</b> would explain the price, against ${pct(exitMargin)} in the model.${peak == null ? '' : ` The highest available annual margin was ${pct(peak)}.`}`
+    const requiredRate = checks.requiredRate == null
+      ? 'The model found no unique discount rate within the tested range.'
+      : `Keeping the base cash flows unchanged would require a discount rate of <b>${pct(checks.requiredRate)}</b>, against ${pct(rate)} in the model.${checks.requiredRate < inputs.rf ? ' That is below the assumed risk-free rate.' : ''}`
+    return `
+      <section class="signal">
+        <div><small>Model value</small><strong>${quote(mid.px)}</strong></div>
+        <div><small>Reference price</small><strong>${num(price)}</strong></div>
+        <div><small>Difference</small><strong>${difference(mid.px, price)}</strong></div>
+        <div><small>WACC</small><strong>${pct(rate)}</strong></div>
+        <p class="muted">Per share in ${ccy}. ${sector.explanation}</p>
+      </section>
+      <section class="review">
+        <h2>What drives the estimate</h2>
+        ${warnings.length ? `<div class="warning">${warnings.join(' ')}</div>` : ''}
+        <div class="grid">
+          <div>
+            <h3>Operating outlook</h3>
+            <p>Annual growth of <b>${pct(initialGrowth)}</b> takes sales to ${num(third.sales)} million ${ccy} in year 3, or ${num(third.sales / sales)}× today’s base. The operating margin ${Math.abs(margin - exitMargin) < .00001 ? `stays at ${pct(margin)}` : `moves from ${pct(margin)} to ${pct(exitMargin)} by year ${inputs.marginYears}`}.</p>
+            ${checks.benchmarkPx == null ? '' : `<p>Using historical ${industry.name.toLowerCase()} sales growth of ${pct(industry.growth)} for the first three years gives <b>${quote(checks.benchmarkPx)}</b> per share. Margins and financing stay fixed.</p>`}
+          </div>
+          <div>
+            <h3>What would justify the price?</h3>
+            <p>${requiredMargin}</p><p>${requiredRate}</p>
+            <p class="muted">These reverse DCF tests change one assumption at a time. The price never sets the base case.</p>
+          </div>
+        </div>
+        ${cashTest(checks)}
+        <p class="watch"><b>What to check</b> · ${reviewFocus[ticker] ?? sector.watch}</p>
+      </section>`
+  }
+
+  function sensitivity(inputs, { mid, bear, bull, checks, sim }) {
+    const { rate, stableGrowth, growthBand, marginBand, years, ccy, price } = inputs
+    const shocks = ['±' + pp(growthBand), '±' + pp(marginBand), '±20%', '±1 pp']
+    const bands = [bear, mid, bull].map((v, i) => [
+      ['Bear', 'Base', 'Bull'][i], pct(v.exitMargin), quote(v.px), difference(v.px, price)
+    ])
+    const life = checks.life
+    return `
+      <section>
+        <h2>Scenarios and sensitivity</h2>
+        <div class="grid">
+          <div>
+            ${table(['Case', 'Exit margin', 'Value', 'vs price'], bands)}
+            <p class="muted"><b>5,000 simulations</b> · P5 ${quote(sim[249])} · Median ${quote((sim[2499] + sim[2500]) / 2)} · P95 ${quote(sim[4749])}</p>
+          </div>
+          <div id="matrix">
+            ${table(['Growth ↓ / WACC →', ...[-.01, 0, .01].map(d => pct(rate + d))],
+              checks.sensitivity.map((row, i) => [pct(stableGrowth + (i - 1) * .005), ...row.map(quote)]),
+              (i, j) => i === 1 && j === 2)}
+            <p class="muted">Per share in ${ccy}. Rows change long-term growth. Columns change the cost of capital. The outlined value is the base case.</p>
+          </div>
+        </div>
+        ${life ? `<h3>Production life</h3>
+          ${table([...life.map(r => r.years + ' years'), 'Continuing'], [[...life.map(r => quote(r.px)), quote(mid.px)]])}
+          <p class="muted">Operating years from today. Each finite case ends production and cancels the last expansion budget. Residual asset proceeds and closure costs are excluded. Actual reserve lives require field-level data.</p>` : ''}
+        <details>
+          <summary>Change one input at a time</summary>
+          ${table(['Driver', 'Change', 'Lower input', 'Higher input'], checks.stress.map((r, i) =>
+            [r.name, shocks[i], quote(r.low), quote(r.high)]))}
+          <p class="muted">Each column shows a per-share value. A higher investment budget uses more cash. The same sales forecasts and returns apply wherever the tested input allows.</p>
+          ${table(['Alternative assumption', 'Value'], [
+            ['Year 1 growth still needs funding today', quote(checks.unfundedPx)],
+            ['Current after-tax profit forever, zero growth', quote(checks.noGrowth)],
+            ['New capital earns WACC after year ' + years, quote(checks.neutralPx)],
+            ['Operations end after year ' + years, quote(checks.noTerminal)]
+          ])}
+          <p class="muted">The first test pays for year-one expansion today. Zero growth keeps current profit and tax fixed with no net reinvestment. The final two cases change the last investment to reflect what follows it. Uncovered means that the model leaves no positive value for shareholders.</p>
+        </details>
+        <details>
+          <summary>How to read the scenarios</summary>
+          <p>Bear and bull combine sales growth ±${pp(growthBand)}, exit margin ±${pp(marginBand)}, investment ±20%, WACC ±1 pp and stable growth ±0.5 pp. Demand and margin move together. Higher demand comes with lower WACC and less capital per additional sale in the bull case.</p>
+          <p>The growth band is at least 3 percentage points (pp), or the median absolute deviation of annual growth when larger. The margin band is the larger of 15% of the exit margin and the median absolute annual margin change, bounded by 0–100% margins.</p>
+          <p>Simulations use uniform shocks. Half the margin shock follows sales growth. The percentiles describe sensitivity to these choices. They have no backtested probability interpretation.</p>
+        </details>
+      </section>`
+  }
+
+  function scenarioLab(inputs) {
+    const { initialGrowth, exitMargin, rate, stableGrowth, ccy, outlook } = inputs
+    const controls = [
+      ['growth', 'Sales growth', initialGrowth, Math.max(.10, inputs.growthBand)],
+      ['exitMargin', 'Exit EBIT margin', exitMargin, Math.max(.10, inputs.marginBand)],
+      ['investment', 'Investment vs base', 0, .50],
+      ['rate', 'WACC', rate, .02],
+      ['stableGrowth', 'Long-term growth', stableGrowth, .01]
+    ]
+    // Integer basis point deltas keep the exact unrounded base case at zero.
+    const sliders = controls.map(([key, label, base, width]) => {
+      const min = key === 'exitMargin' ? -Math.floor(10000 * Math.min(base, width)) : -Math.round(10000 * width)
+      const max = key === 'exitMargin' ? Math.floor(10000 * Math.min(1 - base, width)) : Math.round(10000 * width)
+      return `<label for="tune-${key}"><output for="tune-${key}">${pct(base)}</output>${label}</label>
+        <input type="range" id="tune-${key}" min="${min}" max="${max}" step="1" value="0">`
+    }).join('')
+    return `<section id="lab">
+      <details><summary>Test your own assumptions</summary>
+        <div class="grid">
+          <div class="sliders">${sliders}</div>
+          <div class="dark">
+            <small>Custom value · ${ccy} per share</small>
+            <strong id="custom-value" aria-live="polite"></strong>
+            <div class="row"><span>Base case</span><b id="base-value"></b></div>
+            <div class="row"><span>Year 3 sales (m)</span><b id="custom-sales"></b></div>
+            <div class="row"><span>Year 1 FCFF (m)</span><b id="custom-flow"></b></div>
+            <p class="muted">Adjustments apply only to this comparison. The original estimate stays visible above.</p>
+            <button type="button" id="reset-model">Reset to base</button>
+          </div>
+        </div>
+        <p class="muted">Sales growth covers the first three years${outlook.length ? ' and shifts the extra forecast years by the same number of percentage points' : ''}. The growth transition then follows the same limits. The investment adjustment fades as the model reaches steady state.</p>
+      </details>
+    </section>`
+  }
+
+  function connectLab(inputs, result) {
+    const panel = root.querySelector('#lab')
+    const sliders = panel.querySelectorAll('input')
+    const set = (id, value) => { panel.querySelector('#' + id).textContent = value }
+    set('base-value', quote(result.mid.px))
+    function update() {
+      const shocks = {}
+      for (const slider of sliders) {
+        const key = slider.id.slice(5)
+        const delta = slider.valueAsNumber / 10000
+        const base = { growth: inputs.initialGrowth, investment: 0 }[key] ?? inputs[key]
+        const display = pct(base + delta)
+        slider.previousElementSibling.querySelector('output').textContent = display
+        slider.setAttribute('aria-valuetext', display)
+        shocks[key] = key === 'exitMargin' ? base + delta : delta
+      }
+      try {
+        const trial = DCF.project(inputs, shocks, true)
+        set('custom-value', quote(trial.px))
+        set('custom-sales', num(trial.rows[2].sales))
+        set('custom-flow', num(trial.rows[0].cashFlow))
+      } catch (error) {
+        set('custom-value', 'Check inputs')
+        set('custom-sales', '—')
+        set('custom-flow', '—')
+      }
+    }
+    panel.addEventListener('input', update)
+    panel.querySelector('button').addEventListener('click', () => {
+      for (const slider of sliders) slider.value = '0'
+      update()
+    })
+    update()
+  }
+
+  function cycleCheck({ history }, { historicalPx }) {
+    if (history?.cycleMargin == null) return ''
+    const stress = historicalPx == null ? 'A non-positive or unsupported margin is excluded from the perpetuity test.'
+      : `Using this as the exit margin gives <b>${quote(historicalPx)}</b> per share at the model’s sales growth and WACC.`
+    return `<p>Five years of operating profit divided by five years of sales gives a margin of <b>${pct(history.cycleMargin)}</b>. ${stress} Reported profits may include one-off items.</p>`
+  }
+
+  function osloAccounts(inputs, checks) {
+    const { history, esef, ccy, equityCost } = inputs
+    const annual = esef.annual
+    const lines = annual.map(r => {
+      const url = `https://filings.xbrl.org/${esef.lei}/${r.end}/ESEF/${r.source}/reports/ixbrlviewer.html`
+      return [`<a href="${url}" target="_blank" rel="noopener">${r.end}</a>${r.flag ? ' *' : ''}`, r.ccy,
+        num(r.sales), num(r.operating), pct(r.operating != null && r.sales > 0 ? r.operating / r.sales : null),
+        num(r.finance), num(r.income), num(r.owners), num(r.cfo), num(r.investing)]
+    })
+    const basis = history
+      ? `Sales grew at ${pct(history.salesCagr)} compounded over four years in ${annual[0].ccy}. Only ratios enter the operating model in ${ccy}.`
+      : (esef.scope ?? 'The reports lack five comparable years of sales in one currency under a consistent revenue definition. The model uses the regional growth benchmark for the transition limit.')
+    return `<section>
+      <h2>Annual reports</h2>
+      <p>${basis} Trailing results are kept separate from these fiscal years.</p>
+      ${cycleCheck(inputs, checks)}
+      ${checks.ownerPx == null ? '' : `<p><b>Parent earnings check</b> · Average annual profit attributable to shareholders was ${num(checks.ownerEarnings)} million ${ccy}. If the full amount were distributable indefinitely with no growth, discounting at the ${pct(equityCost)} cost of equity would give ${num(checks.ownerPx)} per current share.</p>
+        <p class="muted">Interest and minority claims are already reflected in this check. It makes no further debt deduction. Accounting profit may differ materially from distributable cash.</p>`}
+      <details><summary>View ${lines.length} ESEF reports and financial statements</summary>
+        ${table(['Year ended', 'Currency', 'Sales', 'Operating profit', 'Margin', 'Finance costs', 'Profit', 'Parent profit', 'Operating CF', 'Investing CF'], lines)}
+        <p class="muted">Millions in the stated reporting currency. Each date links to its filed annual report. Parent profit is the amount attributable to owners of the parent. Investing cash flow includes asset sales and acquisitions. It cannot stand in for capital spending. A dash means unavailable.${annual.some(r => r.flag) ? ' * The source flagged a filing issue. No five-year calculation uses this row.' : ''}</p>
+      </details>
+    </section>`
+  }
+
+  function accounts(inputs, checks) {
+    const { filings, history, snapshotSales, snapshotEbit, ebit, sales, notes } = inputs
+    if (!filings) {
+      const annual = inputs.esef ? osloAccounts(inputs, checks) : ''
+      if (!notes.basis) return annual || `<section><h2>Financial coverage</h2>
+        <p>Only snapshot figures are available for this company. No multi-year statements were verified for this model. Growth after year three relies on the industry data and initial returns.</p></section>`
+      return `<section><h2>Company report</h2><p>${notes.basis}</p>
+        ${notes.operatingMargin == null ? '' : `<p class="muted">The derived trailing margin gives EBIT of ${num(ebit)} million ${inputs.ccy} on trailing sales of ${num(sales)} million. Snapshot EBIT was ${num(snapshotEbit)} million.</p>`}
+        <p><a href="${notes.source}">${notes.sourceLabel ?? 'View the underlying research'}</a></p></section>${annual}`
+    }
+    const { cik, annual, interim } = filings
+    const latest = annual.at(-1)
+    const link = (id, label) => `<a href="https://www.sec.gov/Archives/edgar/data/${cik}/${id.replaceAll('-', '')}/${id}-index.htm" target="_blank" rel="noopener">${label}</a>`
+    const cash = row => row.cfo == null || row.capex == null ? null : row.cfo - row.capex
+    const cashAfterPay = row => cash(row) == null || row.sbc == null ? null : cash(row) - row.sbc
+    const lines = annual.map(row => [
+      link(row.accn, row.end), num(row.sales),
+      row.opAccn ? link(row.opAccn, num(row.operating)) : num(row.operating),
+      pct(row.operating == null ? null : row.operating / row.sales),
+      num(row.cfo), num(row.capex), num(cash(row)), num(row.sbc), num(cashAfterPay(row)),
+      row.interestAccn ? link(row.interestAccn, num(row.interest)) : num(row.interest),
+      pct(Financials.cashProxy(row, inputs.shield))
+    ])
+    const capital = annual.filter(r => Financials.tangibleCapital(r) != null).map(r => {
+      const dates = (r.assetAccn ?? [r.accn]).map((accn, index) => link(accn, index ? '+' + index : r.end))
+      return [dates.join(' '), ...r.assets.map(num), num(Financials.tangibleCapital(r))]
+    })
+    const bridge = [
+      [link(latest.accn, 'Fiscal year · ' + latest.end), num(latest.sales), num(latest.operating)]
+    ]
+    if (interim) bridge.push(
+      [link(interim.accn, 'Add YTD · ' + interim.end), num(interim.sales), num(interim.operating)],
+      [link(interim.accn, 'Less YTD · ' + interim.priorEnd), num(interim.priorSales), num(interim.priorOperating)]
+    )
+    bridge.push(['Filing total', num(history.revenue), num(history.operating)],
+      ['Snapshot', num(snapshotSales), num(snapshotEbit)], ['Used in DCF', num(sales), num(ebit)])
+    return `<section>
+      <h2>Financial statements</h2>
+      <p>${history.matched
+        ? `Revenue through ${history.end} agrees with the snapshot within its rounding precision. The DCF uses reported operating profit of <b>${num(history.operating)}</b> million USD. The snapshot shows ${num(snapshotEbit)} million.`
+        : `The available reports through ${history.end} do not establish a matching trailing period with usable operating income. The DCF retains snapshot sales and EBIT.`}</p>
+      <p>Annual sales grew at ${pct(history.salesCagr)} compounded across ${annual.length - 1} years. In the fiscal year ending ${latest.end}, cash from operations less capital spending was ${num(cash(latest))} million USD. The median cash margin across available years was ${pct(history.cashMargin)}.</p>
+      ${cycleCheck(inputs, checks)}
+      <details><summary>Reconcile trailing figures in USD millions</summary>
+        ${table(['Period', 'Sales', 'Operating profit'], bridge)}
+        <p class="muted">The latest annual filing plus year-to-date flows less the same period a year earlier forms a trailing year. Snapshot revenue is rounded to the nearest USD 10 million. A match within USD 5 million checks scale and timing but does not validate every line item.</p>
+      </details>
+      <details><summary>Five years of operating and cash flow data</summary>
+        ${table(['Year ended', 'Sales', 'Operating profit', 'Margin', 'CFO', 'Capex', 'CFO − capex', 'SBC', 'After SBC', 'Interest', 'Adjusted cash margin'], lines)}
+        <p class="muted">Adjusted margin equals CFO less capex and SBC plus interest expense after a ${pct(inputs.shield)} tax shield, divided by sales. Interest expense approximates interest paid. Missing inputs leave a blank result.</p>
+        <p class="muted">USD millions. Dates link to SEC filings, including later comparative statements. A dash means unavailable. CFO is operating cash flow, generally after interest. Deducting stock-based compensation (SBC) from CFO less capex approximates a cost of dilution. These figures are cross-checks and are never deducted again from model cash flows.</p>
+      </details>
+      ${capital.length ? `<details><summary>Capital tied up in operations</summary>
+        ${table(['Year ended', 'Net PP&amp;E', 'Inventory', 'Receivables', 'Payables', 'Capital / sales'], capital)}
+        <p class="muted">USD millions. Net property, plant and equipment plus inventory and receivables less trade payables. ${history.capitalPerSale == null ? 'Too few complete years for a reliable median.' : `The median ratio of ${num(history.capitalPerSale)} is used as a proxy for investment per unit of new sales.`} This excludes acquisitions, proprietary technology and other intangibles.</p>
+      </details>` : ''}
+    </section>`
+  }
+
+  const fundingNotes = {
+    balance: 'The budget uses the median tangible capital per sale from the available annual statements.',
+    report: 'Company report figures determine the initial capital budget.',
+    issuer: 'After-tax margin divided by the company’s historical ROIC sets capital per unit of new sales.',
+    industry: 'The inverse of industry sales to invested capital sets capital per unit of new sales.',
+    mixed: 'The model uses the geometric mean of two capital estimates. One uses the company’s after-tax margin divided by ROIC. The other uses the inverse of regional industry capital turnover.',
+    earnings: 'The geometric mean of company and industry returns sets initial incremental ROIC. Investment equals after-tax profit times the following year’s positive sales growth divided by incremental ROIC.'
+  }
+
+  function assumptionsPanel(inputs, mid) {
+    const { ticker, sector, growth, margin, initialGrowth, initialReturn, finalTax, tax, beta, roc, years, ccy,
+      initialBeta, rate, stableGrowth, stableReturn, forecastYears, industry, capitalPerSale, notes, funding } = inputs
+    const region = sector.members[ticker].startsWith('EU') ? 'Europe' : 'United States'
+    const transition = inputs.resetGrowth ? 'Growth resets to the long-term rate in year four.'
+      : `After year ${forecastYears}, growth fades to ${pct(stableGrowth)} over ${sector.fadeYears} years. The transition starts from the latest outlook, limited to 0–${pct(inputs.bridgeLimit)} using historical growth and initial capital returns.`
+    const cycle = sector.cyclical
+      ? `Peak margin normalisation compares the unlevered required return with historical ROIC after any forecast three-year sales decline. The ratio cannot exceed one.${sector.id === 'energy' ? ' Oil and gas producers use the square root of this ratio.' : ''} A company margin assumption takes precedence.`
+      : ''
+    return `<section>
+      <h2>Operating assumptions</h2>
+      ${table(['Driver', 'Starting input', 'Year 1', 'Year ' + years], [
+        ['Sales growth', pct(growth), pct(initialGrowth), pct(stableGrowth)],
+        ['EBIT margin', pct(margin), pct(mid.rows[0].operatingMargin), pct(inputs.exitMargin)],
+        ['Return on capital', pct(roc), pct(initialReturn), pct(stableReturn)],
+        ['Tax rate', pct(tax), pct(mid.rows[0].taxRate), pct(finalTax)],
+        ['Equity beta', num(beta), num(initialBeta), num(inputs.finalBeta)],
+        ['WACC', '—', pct(rate), pct(inputs.finalRate)]
+      ])}
+      <p>${fundingNotes[funding]} ${inputs.incomeBased
+        ? `The return on new capital moves towards ${pct(stableReturn)}.`
+        : `The early budget is ${num(capitalPerSale)} ${ccy} for each additional ${ccy} of sales. From year ${forecastYears + 1}, the model gradually shifts to profit times next year’s positive growth divided by the mature return.`}</p>
+      <details><summary>Growth, margins and tax</summary>
+        <p>Years 1–3 compound the full sales outlook. ${transition} ${cycle}</p>
+        ${inputs.peerReturn == null ? '' : `<p>Median seafood ROIC is ${pct(inputs.peerReturn)} across ${sector.tickers.join(', ')}.</p>`}
+        <p>Year-one capacity is assumed to be funded already. Lower sales do not release capital. ${tax == null ? `The missing starting tax rate is replaced by ${pct(inputs.initialTax)}.` : ''} ${inputs.cyclical ? 'The effective starting tax rate is held flat.' : 'Tax rates below the domestic assumption gradually rise to that level.'}</p>
+        <p class="muted">${sector.watch}</p>
+      </details>
+      <details><summary>Industry data and cost of capital</summary>
+        <p>${region} · ${industry.name} · ${industry.firms} firms in the beta sample. NYU Stern, January 2026.</p>
+        ${table(['Sales / capital', 'EBIT margin', 'Return on capital', 'Sales CAGR', 'Asset beta', 'Debt / equity'], [[
+          num(industry.turnover), pct(industry.margin), pct(industry.roc), pct(industry.growth), num(industry.assetBeta), pct(industry.de)
+        ]])}
+        <p>The weighted average cost of capital (WACC) uses industry financing. Asset beta is adjusted once for debt and the tax shield. Historical company beta is shown only for comparison.</p>
+        <p>Risk-free rate ${pct(inputs.rf)} · Equity risk premium ${pct(inputs.erp)} · Country premium ${pct(notes.countryPremium ?? 0)} · Debt spread ${pct(notes.spread ?? .02)} · Tax shield ${pct(inputs.shield)} · Debt weight ${pct(inputs.weight)}.</p>
+        <p>Cost of equity ${pct(inputs.equityCost)} · After-tax cost of debt ${pct(inputs.debtCost)} · WACC ${pct(rate)}.</p>
+        <p class="muted"><a href="https://github.com/Vemkos/vskbanken/blob/main/FINANCIALS.md">Sources and formulas</a> · <a href="https://github.com/Vemkos/vskbanken/blob/main/js/models/${sector.id}.js">View this sector model</a></p>
+      </details>
+    </section>`
+  }
+
+  function cashBridge(inputs, mid) {
+    const { ccy, sales, ebit, cash, debt, shares, notes, stableGrowth, years } = inputs
+    const flows = mid.rows.map(row => [
+      row.year, pct(row.salesGrowth), num(row.sales), pct(row.operatingMargin), pct(row.taxRate),
+      num(row.nopat), num(row.investment), num(row.cashFlow), pct(row.rate), num(row.pv)
+    ])
+    return `<section>
+      <h2>From cash flow to equity</h2>
+      <p>Millions of ${ccy}, shares in millions. Trailing sales ${num(sales)} · EBIT ${num(ebit)}.</p>
+      ${table(['Forecast PV', 'Terminal PV', 'Enterprise value', 'Cash', 'Debt', 'Other net assets', 'Equity', 'Shares'], [[
+        mid.forecastPV, mid.terminal, mid.enterprise, cash, debt, notes.otherAssets ?? 0, mid.equity, shares
+      ].map(num)])}
+      <p class="muted">${mid.enterprise > 0 ? `Terminal value accounts for ${pct(mid.terminal / mid.enterprise)} of enterprise value.` : ''} Add cash and other net assets, subtract debt and divide by shares. The table retains any equity deficit. Per-share results with no residual equity are marked uncovered.</p>
+      <details><summary>Annual cash flows and discounting</summary>
+        ${table(['Year', 'Growth', 'Sales', 'EBIT margin', 'Tax', 'NOPAT', 'Investment', 'FCFF', 'WACC', 'PV'], flows)}
+        <p>Free cash flow to the firm (FCFF) equals after-tax operating profit (NOPAT) less net reinvestment. Each cash flow is discounted to today. The final year funds stable growth of ${pct(stableGrowth)}. The following year’s cash flow is divided by the spread between WACC and stable growth, then discounted back ${years} years.</p>
+      </details>
+    </section>`
+  }
+
+  function show(ticker) {
+    const inputs = DCF.assumptions(ticker, listings)
+    const result = DCF.evaluate(inputs)
+    const { name, ccy, date, sector, notes } = inputs
+    const listing = ccy === 'USD' ? 'stocks/' + ticker.toLowerCase() : 'quote/osl/' + ticker
+    const source = notes.source
+      ? `<a href="${notes.source}">${notes.sourceLabel ?? 'Q3 figures and prototype'}</a>`
+      : `<a href="https://stockanalysis.com/${listing}/statistics/" target="_blank" rel="noopener">Stock Analysis</a>`
+    root.innerHTML = `
+      <div class="intro"><small>${ticker} · ${ccy} · ${sector.name} DCF</small>
+        <h2>${name}</h2><p>Data snapshot · ${date} · ${source}</p>
+      </div>
+      ${overview(inputs, result)}
+      ${sensitivity(inputs, result)}
+      ${scenarioLab(inputs)}
+      ${accounts(inputs, result.checks)}
+      ${assumptionsPanel(inputs, result.mid)}
+      ${cashBridge(inputs, result.mid)}`
+    connectLab(inputs, result)
+  }
+
+  function normalize(value) {
+    const symbol = value.trim().toUpperCase().replace(/^OSL:|^\$/, '').replace(/\.OL$/, '').trim()
+    return symbol === 'ELKM' ? 'ELK' : symbol
+  }
+  const raw = new URLSearchParams(location.search).get('ticker')?.trim() || ''
+  const query = normalize(raw)
+  const ticker = Object.hasOwn(listings, query) ? query : symbols.find(key =>
+    normalize(listings[key].name).replace(/ ASA$/, '') === query.replace(/ ASA$/, ''))
+  if (ticker) {
+    field.value = ticker
+    try {
+      show(ticker)
+    } catch (error) {
+      console.error(error)
+      root.textContent = 'An estimate is unavailable for this company. Check the model inputs and try again.'
+    }
+  } else if (raw) {
+    field.value = raw
+    root.textContent = 'This ticker is outside current coverage. Open the company directory below to see available tickers.'
+  }
+
+  const directory = document.querySelector('#directory')
+  function list(filter = '') {
+    const term = normalize(filter)
+    directory.replaceChildren()
+    for (const key of symbols) {
+      const label = listings[key].name
+      if (!(key + ' ' + label).toUpperCase().includes(term)) continue
+      const link = document.createElement('a')
+      link.href = '?ticker=' + key
+      link.textContent = key + ' · ' + label
+      directory.append(link)
+    }
+    if (!directory.children.length) directory.textContent = 'No match in current coverage.'
+  }
+  list()
+  field.addEventListener('input', () => list(field.value))
+})()
