@@ -25,9 +25,10 @@ h1,h2,h3,p{margin:0}
 h1{font-size:clamp(38px,4.3vw,66px);line-height:1.07;letter-spacing:-.06em;font-weight:550;margin:12px 0}
 p{color:#46615a;max-width:64ch}
 .intro p{font-size:clamp(18px,1.5vw,22px);line-height:1.5;letter-spacing:-.025em;max-width:24em}
-.hero-actions{display:flex;width:fit-content;margin-top:21px}
+.hero-actions{display:flex;flex-wrap:wrap;width:fit-content;gap:10px;margin-top:21px}
 .cta{background:#103e34;color:white;padding:14px 21px;border-radius:9px;font-size:15px;gap:22px;justify-content:space-between;transition:background .2s}
 .cta:hover{background:#006751;color:white}
+.cta-secondary{background:#f6fbf6;color:#103e34;box-shadow:inset 0 0 0 1px #749888}
 .project-cta{width:fit-content;max-width:100%;margin-top:16px}
 #projects{max-width:880px;padding:40px 0 60px}
 h2{font-size:clamp(32px,3vw,46px);font-weight:500;letter-spacing:-.055em;margin-bottom:16px}
@@ -103,6 +104,7 @@ footer.wrap>a{white-space:nowrap}
 <h1>VSKBank</h1><p>A selection of my past and ongoing projects, from financial analysis to creative experiments.</p>
 <div class="hero-actions">
   <a class="cta" href="#projects">Explore projects <span aria-hidden="true">↓</span></a>
+  <a class="cta cta-secondary" href="games.html">Play games <span aria-hidden="true">→</span></a>
 </div></div></section>
 <section class="wrap" id="projects"><h2>Selected projects</h2><div class="cards">
 <details id="kongsberg-thesis"><summary>
