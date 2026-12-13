@@ -13,23 +13,23 @@
 <p class="eyebrow">Games / 01</p><h1>Ski Slalom</h1><p class="intro">An endless downhill run. How far can you ski?</p>
 <div class="layout">
 <section class="panel" aria-label="Ski Slalom game">
-<div class="stats"><span>Distance<b id="distance">0 m</b></span><span>Gates<b id="gates">0</b></span><span>Best distance<b id="best">0 m</b></span></div>
+<div class="stats"><span>Score<b id="distance">0 pts</b></span><span>Best score<b id="best">0 pts</b></span></div>
 <div class="slope"><canvas id="course" width="480" height="460" tabindex="0" aria-label="Ski slope. Use left and right arrow keys to steer.">This game needs canvas support.</canvas>
-<div class="overlay" id="overlay"><div class="sheet"><h2 id="message" role="status">Ready to ski?</h2><p id="detail">Dodge trees and rocks. Ski through gates to collect them.</p><button id="start" class="primary" type="button">Start run</button></div></div></div>
+<div class="overlay" id="overlay"><div class="sheet"><h2 id="message" role="status">Ready to ski?</h2><p id="detail">Dodge trees and rocks. Earn one point for every meter you ski.</p><button id="start" class="primary" type="button">Start run</button></div></div></div>
 <div class="controls"><button id="left" type="button" aria-label="Ski left" disabled>←</button><button id="pause" type="button" disabled>Pause</button><button id="right" type="button" aria-label="Ski right" disabled>→</button></div>
 </section>
-<aside class="guide"><p class="eyebrow">How to play</p><h2>Stay on your skis</h2><p>Hold <strong>← / →</strong> or <strong>A / D</strong> to steer smoothly. On a phone, press either side of the slope or hold an arrow button.</p><p>Avoid trees and rocks. Pass between the orange flags to collect gates. The longer you last, the faster the slope gets. There’s no finish line.</p><p>Press <strong>P</strong> to pause. Your best distance is saved on this device.</p></aside>
+<aside class="guide"><p class="eyebrow">How to play</p><h2>Stay on your skis</h2><p>Hold <strong>← / →</strong> or <strong>A / D</strong> to steer smoothly. On a phone, press either side of the slope or hold an arrow button.</p><p>Avoid trees and rocks. You score one point for every meter you ski. The longer you last, the faster the slope gets. There’s no finish line.</p><p>Press <strong>P</strong> to pause. Your best score is saved on this device.</p></aside>
 </div></main>
 <script>
 'use strict';
 const W=480,H=460,X=[84,162,240,318,396],PY=348,MAX_SPEED=395,KEY='vskbank.skiSlalom.best.v1';
 function clamp(n,min,max){return Math.max(min,Math.min(max,n));}
-function newRun(){return {distance:0,gates:0,speed:155,x:X[2],vx:0,gap:0,rows:[],ended:false};}
+function newRun(){return {distance:0,speed:155,x:X[2],vx:0,gap:0,rows:[],ended:false};}
 function makeRow(distance,rng=Math.random){
   const order=[0,1,2,3,4];
   for(let i=4;i>0;i--){const j=Math.floor(rng()*(i+1));[order[i],order[j]]=[order[j],order[i]];}
   const count=distance<130?1:distance<420?2:3;
-  return {y:-36,obstacles:order.slice(0,count).map(lane=>({lane,kind:rng()<.62?'tree':'rock',offset:(rng()-.5)*40})),gate:rng()<.58?order[count]:-1,passed:false};
+  return {y:-36,obstacles:order.slice(0,count).map(lane=>({lane,kind:rng()<.62?'tree':'rock',offset:(rng()-.5)*40})),gate:rng()<.58?order[count]:-1};
 }
 function tick(s,dt,rng=Math.random,direction=0){
   if(s.ended)return;
@@ -46,7 +46,6 @@ function tick(s,dt,rng=Math.random,direction=0){
   for(const row of s.rows){
     const previous=row.y;row.y+=dy;
     if(row.y>=PY-23 && previous<=PY+21 && row.obstacles.some(o=>Math.abs(s.x-X[o.lane]-(o.offset||0))<(o.kind==='tree'?24:22))){s.ended=true;return;}
-    if(!row.passed&&row.y>=PY){row.passed=true;if(row.gate>=0&&Math.abs(s.x-X[row.gate])<22)s.gates++;}
   }
   s.rows=s.rows.filter(row=>row.y<H+48);
 }
@@ -55,7 +54,7 @@ const scenery=document.createElement('canvas');scenery.width=W;scenery.height=H;
 let best=0;try{best=Math.max(0,Number(localStorage.getItem(KEY))||0);}catch(_){}
 let s=newRun(),mode='idle',last=null,frame=0,pulse=0,pulseDirection=0;
 const keyDirections={arrowleft:-1,a:-1,arrowright:1,d:1},held=new Map(),pointers=new Map();
-function stats(){el('distance').textContent=Math.floor(s.distance)+' m';el('gates').textContent=s.gates;el('best').textContent=best+' m';}
+function stats(){el('distance').textContent=Math.floor(s.distance)+' pts';el('best').textContent=best+' pts';}
 function buildScenery(){
   sc.fillStyle='#e6f0eb';sc.fillRect(0,0,W,H);
   sc.fillStyle='#f9fbf8';sc.fillRect(46,0,W-92,H);
@@ -84,7 +83,7 @@ function changeMode(next){
   pause.disabled=next!=='playing'&&next!=='paused';pause.textContent=next==='paused'?'Resume':'Pause';
   if(next==='ready'){el('message').textContent='Ready';el('detail').textContent='Press ← or → to start. On touchscreens, press either side.';}
   if(next==='paused'){el('message').textContent='Run paused';el('detail').textContent='The slope will wait.';start.textContent='Resume run';start.focus({preventScroll:true});}
-  if(next==='over'){el('message').textContent='Run over';el('detail').textContent=Math.floor(s.distance)+' m · '+s.gates+' '+(s.gates===1?'gate':'gates');start.textContent='Ski again';start.focus({preventScroll:true});}
+  if(next==='over'){el('message').textContent='Run over';el('detail').textContent=Math.floor(s.distance)+' points · '+Math.floor(s.distance)+' m';start.textContent='Ski again';start.focus({preventScroll:true});}
 }
 function loop(now){
   if(mode!=='playing')return;
