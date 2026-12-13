@@ -483,14 +483,43 @@
     const symbol = value.trim().toUpperCase().replace(/^OSL:|^\$/, '').replace(/\.OL$/, '').trim()
     return symbol === 'ELKM' ? 'ELK' : symbol
   }
+  const recentKey = 'vskbank.research.recentTickers'
+  const shortcuts = [...document.querySelectorAll('.quick a')]
+  const suggestions = shortcuts.map(link => link.textContent)
+
+  function refreshShortcuts(opened) {
+    let saved = []
+    try {
+      const stored = JSON.parse(localStorage.getItem(recentKey))
+      if (Array.isArray(stored)) saved = stored.filter(key => symbols.includes(key))
+    } catch { /* Storage can be blocked or contain invalid JSON. */ }
+
+    // Only real visits count. Fill unused positions with the original suggestions.
+    const recent = [...new Set(opened ? [opened, ...saved] : saved)].slice(0, shortcuts.length)
+    if (opened) {
+      try {
+        localStorage.setItem(recentKey, JSON.stringify(recent))
+      } catch { /* Keep the shortcuts usable even when storage is unavailable. */ }
+    }
+    const keys = [...recent, ...suggestions.filter(key => !recent.includes(key))]
+    shortcuts.forEach((link, index) => {
+      const key = keys[index]
+      link.textContent = key
+      link.href = '?ticker=' + encodeURIComponent(key)
+      link.title = listings[key].name
+    })
+  }
+
   const raw = new URLSearchParams(location.search).get('ticker')?.trim() || ''
   const query = normalize(raw)
   const ticker = Object.hasOwn(listings, query) ? query : symbols.find(key =>
     normalize(listings[key].name).replace(/ ASA$/, '') === query.replace(/ ASA$/, ''))
+  let opened
   if (ticker) {
     field.value = ticker
     try {
       show(ticker)
+      opened = ticker
     } catch (error) {
       console.error(error)
       root.textContent = 'An estimate is unavailable for this company. Check the model inputs and try again.'
@@ -499,6 +528,14 @@
     field.value = raw
     root.textContent = 'This ticker is outside current coverage. Open the company directory below to see available tickers.'
   }
+
+  refreshShortcuts(opened)
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) refreshShortcuts(opened)
+  })
+  window.addEventListener('storage', event => {
+    if (event.key === recentKey || event.key === null) refreshShortcuts()
+  })
 
   const directory = document.querySelector('#directory')
   function list(filter = '') {
