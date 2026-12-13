@@ -17,6 +17,70 @@
     return `<div class="scroll"><table><thead><tr>${headers}</tr></thead><tbody>${body}</tbody></table></div>`
   }
 
+  function growthReading(growth, value, currency) {
+    return pct(growth) + ' · ' + (value > 0 ? num(value) + ' ' + currency : 'Uncovered')
+  }
+
+  function growthPanel(inputs, { mid, checks }) {
+    if (!checks.growthTest) return '<p class="muted">The company has separate sales milestones beyond year three. A single growth rate cannot represent both targets. Use the scenario controls below to shift the full outlook.</p>'
+    const { initialGrowth, price, ccy } = inputs
+    const { points, crossings } = checks.growthTest
+    const reading = growthReading(initialGrowth, mid.px, ccy)
+    const min = points[0].growth
+    const max = points.at(-1).growth
+    const ceiling = Math.max(price, mid.px, ...points.map(p => p.px)) * 1.07
+    const x = g => (g - min) / (max - min) * 100
+    const y = px => 100 * (1 - px / ceiling)
+    const line = points.map(p => `${x(p.growth).toFixed(3)},${y(p.px).toFixed(3)}`).join(' ')
+    const description = crossings.length
+      ? `At the base margins and financing, the model reaches the reference price at ${crossings.map(r => `<b>${pct(r.growth)}</b>`).join(' and ')} annual growth.`
+      : 'The scan found no growth rate in this range that explains the price with the current margins and financing.'
+    return `<details id="growth-test">
+      <summary>Sales growth behind the price</summary>
+      <div class="grid">
+        <div>
+          <div class="row muted"><span>${ccy} per share</span><span class="price-key">Reference ${num(price)}</span></div>
+          <div class="curve" data-ceiling="${ceiling}" aria-hidden="true">
+            <svg viewBox="0 0 100 100" preserveAspectRatio="none">
+              <polygon points="0,100 ${line} 100,100" fill="#d8ece1" fill-opacity=".7"/>
+              <polyline points="${line}" fill="none" stroke="#11644f" stroke-width="2.5" vector-effect="non-scaling-stroke"/>
+              <path d="M0 ${y(price)}H100" stroke="#9a551e" stroke-width="2" stroke-dasharray="6 4" vector-effect="non-scaling-stroke"/>
+            </svg>
+            <span class="muted">${num(ceiling)}</span>
+            ${crossings.map(r => `<i style="left:${x(r.growth)}%;top:${y(price)}%"></i>`).join('')}
+            <i id="growth-point" style="left:${x(initialGrowth)}%;top:${y(mid.px)}%"></i>
+          </div>
+          <div class="row muted" aria-hidden="true"><span>−50%</span><span>0%</span><span>50%</span><span>100%</span></div>
+          <label for="growth-probe">Annual growth <output for="growth-probe">${reading}</output></label>
+          <input id="growth-probe" type="range" min="${min * 10000}" max="${max * 10000}" step="1" value="${Math.round(initialGrowth * 10000)}" aria-valuetext="${reading}">
+        </div>
+        <div>
+          <p>${description}</p>
+          ${crossings.length ? table(['Growth', `Year 3 sales (${ccy} m)`], crossings.map(r =>
+            [pct(r.growth), num(r.year3Sales)])) : ''}
+          <p class="muted">The green line shows value per share as sales growth changes for years 1–3. Investment adjusts to fund that growth. Extra sales can reduce value when the cash cost of expansion is high.</p>
+          <p class="muted">The scan checks −50% to 100% in half-point steps, then refines each crossing. Changes here leave the base case untouched.</p>
+        </div>
+      </div>
+    </details>`
+  }
+
+  function connectGrowthPanel(inputs) {
+    const slider = root.querySelector('#growth-probe')
+    if (!slider) return
+    const point = root.querySelector('#growth-point')
+    const output = root.querySelector('#growth-test output')
+    const ceiling = Number(point.parentElement.dataset.ceiling)
+    slider.addEventListener('input', () => {
+      const growth = slider.valueAsNumber / 10000
+      const { px } = DCF.project(inputs, { growth: growth - inputs.initialGrowth })
+      point.style.left = 100 * (slider.valueAsNumber - slider.min) / (slider.max - slider.min) + '%'
+      point.style.top = 100 * (1 - px / ceiling) + '%'
+      output.textContent = growthReading(growth, px, inputs.ccy)
+      slider.setAttribute('aria-valuetext', output.textContent)
+    })
+  }
+
   function cashTest({ conversion }) {
     const { model, required, observed, sample } = conversion
     return `<details class="cash-check">
@@ -33,7 +97,7 @@
     const gap = mid.px / price - 1
     const warnings = []
     if (mid.equity <= 0) {
-      warnings.push(`Net claims exceed operating value by ${num(-mid.equity)} million ${ccy}. The model cannot establish a positive share value. This is not a forecast of a total loss.`)
+      warnings.push(`Net claims exceed operating value by ${num(-mid.equity)} million ${ccy}. A group DCF cannot establish what shareholders would recover.`)
     } else if (Math.abs(gap) >= .50) {
       warnings.push('The model differs from the reference price by at least 50%. Review the assumptions before interpreting this gap.')
     }
@@ -55,9 +119,9 @@
       : `Keeping the base cash flows unchanged would require a discount rate of <b>${pct(checks.requiredRate)}</b>, against ${pct(rate)} in the model.${checks.requiredRate < inputs.rf ? ' That is below the assumed risk-free rate.' : ''}`
     return `
       <section class="signal">
-        <div><small>Model value</small><strong>${quote(mid.px)}</strong></div>
+        <div><small>${mid.enterprise <= 0 && mid.equity > 0 ? 'Asset residual' : 'Model value'}</small><strong>${quote(mid.px)}</strong></div>
         <div><small>Reference price</small><strong>${num(price)}</strong></div>
-        <div><small>Difference</small><strong>${difference(mid.px, price)}</strong></div>
+        <div><small>Difference</small><strong>${mid.enterprise > 0 ? difference(mid.px, price) : '—'}</strong></div>
         <div><small>WACC</small><strong>${pct(rate)}</strong></div>
         <p class="muted">Per share in ${ccy}. ${sector.explanation}</p>
       </section>
@@ -76,6 +140,7 @@
             <p class="muted">These reverse DCF tests change one assumption at a time. The price never sets the base case.</p>
           </div>
         </div>
+        ${growthPanel(inputs, { mid, checks })}
         ${cashTest(checks)}
         <p class="watch"><b>What to check</b> · ${reviewFocus[ticker] ?? sector.watch}</p>
       </section>`
@@ -411,6 +476,7 @@
       ${assumptionsPanel(inputs, result.mid)}
       ${cashBridge(inputs, result.mid)}`
     connectLab(inputs, result)
+    connectGrowthPanel(inputs)
   }
 
   function normalize(value) {

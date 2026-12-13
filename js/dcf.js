@@ -48,6 +48,29 @@ const DCF = (() => {
     })
   }
 
+  // Sweep the full range before solving. Growth can destroy value when the
+  // investment needed for new sales outweighs the cash that those sales earn.
+  function salesSensitivity(inputs) {
+    const { price, initialGrowth, bridgeLimit, sales, outlook } = inputs
+    if (outlook.length) return null // multiple explicit growth rates, not a single forecast
+    const at = growth => project(inputs, { growth: growth - initialGrowth }).px
+    const grid = new Set(Array.from({ length: 301 }, (_, i) => (i - 100) / 200))
+    // Include the boundary of the transition rule, even between grid points.
+    if (bridgeLimit < 1) grid.add(bridgeLimit)
+    const points = [...grid].sort((a, b) => a - b).map(growth => ({ growth, px: at(growth) }))
+    const crossings = []
+    for (let i = 1; i < points.length; i++) {
+      const left = points[i - 1]
+      const right = points[i]
+      if ((left.px - price) * (right.px - price) > 0) continue
+      const growth = solve(left.growth, right.growth, g => at(g) - price)
+      if (growth != null && (!crossings.length || Math.abs(growth - crossings.at(-1).growth) > 1e-8)) {
+        crossings.push({ growth, year3Sales: sales * (1 + growth) ** 3 })
+      }
+    }
+    return { points, crossings }
+  }
+
   const byTicker = new Map()
   function define(sector) {
     sector.tickers = Object.keys(sector.members)
@@ -247,6 +270,7 @@ const DCF = (() => {
     // initial investment is NOPAT_N / WACC. The completed forecast is unchanged.
     const neutralPx = perShare(runoff + last.nopat / finalRate / mid.discountFactor)
     const requiredRate = impliedRate(marketEV, mid)
+    const growthTest = salesSensitivity(inputs)
     const annual = inputs.esef?.annual
     // Profit attributable to the parent has already borne interest and minorities.
     // Only compare in the listing currency and over a complete comparable series.
@@ -277,7 +301,7 @@ const DCF = (() => {
       { name: 'WACC', low: { rate: -.01 }, high: { rate: .01 } }
     ].map(({ name, low, high }) => ({ name, low: project(inputs, low).px, high: project(inputs, high).px }))
     return { marketEV, nopat, noGrowth, neutralPx, noTerminal, sensitivity, stress,
-      requiredRate, benchmarkPx, historicalPx, recentPx, ownerEarnings, ownerPx, conversion, unfundedPx, life }
+      requiredRate, growthTest, benchmarkPx, historicalPx, recentPx, ownerEarnings, ownerPx, conversion, unfundedPx, life }
   }
 
   function evaluate(inputs) {

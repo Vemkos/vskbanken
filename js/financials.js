@@ -6,11 +6,22 @@ const Financials = (() => {
     return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2
   }
 
+  function validEnd(date) {
+    return /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(Date.parse(date)) &&
+      new Date(date).toISOString().slice(0, 10) === date
+  }
+
+  // Allow fiscal calendars with 52 or 53 weeks.
+  function yearApart(earlier, later) {
+    const days = (Date.parse(later) - Date.parse(earlier)) / 86400000
+    return days >= 355 && days <= 375
+  }
+
   // A gap, scope change, validation warning or mixed units rules out pooling.
   function series(annual, scope) {
     if (scope || annual.length !== 5 || !annual.every((r, i) =>
       !r.flag && r.ccy === annual[0].ccy && r.sales > 0 && Number.isFinite(r.sales) &&
-      r.tag === annual[0].tag && Number(r.end.slice(0, 4)) === Number(annual[0].end.slice(0, 4)) + i
+      r.tag === annual[0].tag && validEnd(r.end) && (!i || yearApart(annual[i - 1].end, r.end))
     )) return null
     const changes = annual.slice(1).map((r, i) => r.sales / annual[i].sales - 1)
     const typical = median(changes)
@@ -35,10 +46,12 @@ const Financials = (() => {
 
   // Operating rent already reduces US GAAP EBIT. Remove the lease liability
   // only if debt and sales both reconcile to the same dated snapshot.
-  function balanceSheet({ ccy, debt, sales, filings }) {
+  function balanceSheet({ ccy, debt, sales, filings, date }) {
     const b = filings?.obligations
     const fallback = { snapshotDebt: debt, debt, otherClaims: 0, bridge: null }
-    if (!b || ccy !== 'USD') return fallback
+    if (!b || ccy !== 'USD' || !validEnd(b.end) || !(Date.parse(b.end) <= Date.parse(date))) return fallback
+    const fiscalEnd = filings.annual.at(-1)?.end
+    if (!validEnd(fiscalEnd) || b.end < fiscalEnd || (filings.interim && b.end !== filings.interim.end)) return fallback
     const { current, nonCurrent, operatingLeases, financeLeases = 0, otherBorrowings = 0,
       minorities = 0, preferred = 0, trailingSales } = b
     if (![current, nonCurrent, operatingLeases, financeLeases, otherBorrowings,
@@ -50,11 +63,11 @@ const Financials = (() => {
     return { snapshotDebt: debt, debt: borrowings, otherClaims: minorities + preferred, bridge: b }
   }
 
-  function recentMargin({ quarters }, revenue, operating) {
-    if (quarters?.length !== 4) return null
+  function recentMargin({ quarters }, revenue, operating, end) {
+    if (quarters?.length !== 4 || quarters.at(-1).end !== end) return null
     const complete = quarters.every((r, i) => {
       const days = i && (Date.parse(r.end) - Date.parse(quarters[i - 1].end)) / 86400000
-      return Number.isFinite(r.sales) && r.sales > 0 && Number.isFinite(r.operating) &&
+      return validEnd(r.end) && Number.isFinite(r.sales) && r.sales > 0 && Number.isFinite(r.operating) &&
         (!i || (days >= 75 && days <= 105))
     })
     const sum = (key, start) => quarters.slice(start).reduce((total, r) => total + r[key], 0)
@@ -63,11 +76,15 @@ const Financials = (() => {
   }
 
   // Only combine fiscal and year-to-date flows. Balance sheet items are point-in-time.
-  function secHistory({ filings, sales, ccy }) {
+  function secHistory({ filings, sales, ccy, date }) {
     const { annual, interim } = filings
     const latest = annual.at(-1)
+    const end = interim?.end ?? latest.end
+    const aligned = validEnd(latest.end) && Date.parse(end) <= Date.parse(date) && (!interim ||
+      (validEnd(interim.end) && validEnd(interim.priorEnd) && yearApart(interim.priorEnd, interim.end) &&
+        interim.priorEnd < latest.end && latest.end < interim.end))
     const trailing = (value, current, prior) => {
-      if (!Number.isFinite(value)) return null
+      if (!aligned || !Number.isFinite(value)) return null
       if (!interim) return value
       return [current, prior].every(Number.isFinite) ? value + current - prior : null
     }
@@ -80,8 +97,8 @@ const Financials = (() => {
       .map(r => (r.cfo - r.capex) / r.sales)
     const capital = annual.map(tangibleCapital).filter(Number.isFinite)
     return {
-      ...series(annual), revenue, operating, matched, end: interim?.end ?? latest.end,
-      recentMargin: matched ? recentMargin(filings, revenue, operating) : null,
+      ...series(annual), revenue, operating, matched, end,
+      recentMargin: matched ? recentMargin(filings, revenue, operating, end) : null,
       cashMargin: cashMargins.length ? median(cashMargins) : null,
       capitalPerSale: capital.length >= 3 && capital.every(v => v > 0) ? median(capital) : null
     }

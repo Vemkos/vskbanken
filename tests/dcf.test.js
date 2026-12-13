@@ -167,6 +167,31 @@ test('US figures retain fiscal periods and use reported income only on matching 
   assert.equal(fallback.history.matched, false)
 })
 
+test('matching dollar amounts cannot override inconsistent fiscal dates', () => {
+  const company = listings.WMT
+  const { filings } = company
+  for (const changed of [
+    { priorEnd: '2025-07-31' }, { priorEnd: '2026-01-31' }, { end: '2025-10-31' },
+    { end: '2026-12-31', priorEnd: '2025-12-31' }, { end: '2026-11-31' }, { end: null }
+  ]) {
+    const interim = { ...filings.interim, ...changed }
+    const state = Financials.operatingInputs({ ...company, filings: { ...filings, interim } })
+    assert.equal(state.history.matched, false)
+    assert.equal(state.history.operating, null)
+    close(state.ebit, company.ebit)
+  }
+  const amd = listings.AMD
+  const obligations = { ...amd.filings.obligations, end: '2026-06-27' }
+  const balance = Financials.balanceSheet({ ...amd, filings: { ...amd.filings, obligations } })
+  assert.equal(balance.bridge, null)
+  close(balance.debt, amd.debt)
+  const quarters = amd.filings.quarters.map(row => ({ ...row }))
+  quarters.at(-1).end = '2026-09-27'
+  const trailing = Financials.operatingInputs({ ...amd, filings: { ...amd.filings, quarters } })
+  assert.equal(trailing.history.matched, true)
+  assert.equal(trailing.history.recentMargin, null)
+})
+
 test('US capital and cash diagnostics never treat a missing value as zero', () => {
   const wmt = inputs('WMT')
   const row = wmt.filings.annual.at(-1)
@@ -271,7 +296,8 @@ test('only reconciled US lease balances leave operating rent out of financial de
   const replace = props => Financials.balanceSheet({
     ...aapl, filings: { ...aapl.filings, obligations: { ...aapl.filings.obligations, ...props } }
   })
-  for (const bad of [{ current: null }, { trailingSales: 100 }, { operatingLeases: 100 }]) {
+  for (const bad of [{ current: null }, { trailingSales: 100 }, { operatingLeases: 100 },
+    { end: '2025-09-26' }, { end: '2027-09-26' }, { end: null }]) {
     assert.equal(replace(bad).bridge, null)
     close(replace(bad).debt, aapl.debt)
   }
@@ -313,6 +339,24 @@ test('all model cases are finite, and reverse diagnostics independently reprice 
     assert.ok(sim.every((px, i) => Number.isFinite(px) && px >= 0 && (!i || px >= sim[i - 1])), t)
     if (Math.abs(mid.px / m.price - 1) >= .5) assert.ok(reviewFocus[t], t)
     if (implied != null) close(DCF.project(m, { exitMargin: implied }).px, m.price)
+    const curve = checks.growthTest
+    if (m.outlook.length) {
+      assert.equal(curve, null)
+    } else {
+      assert.equal(curve.points[0].growth, -.50)
+      assert.equal(curve.points.at(-1).growth, 1)
+      assert.ok(curve.points.every((p, i, all) => Number.isFinite(p.px) && (!i || p.growth > all[i - 1].growth)))
+      for (const [index, root] of curve.crossings.entries()) {
+        assert.ok(root.growth >= -.50 && root.growth <= 1)
+        if (index) assert.ok(root.growth > curve.crossings[index - 1].growth)
+        const trial = DCF.project(m, { growth: root.growth - m.initialGrowth }, true)
+        close(trial.px, m.price)
+        close(trial.rows[2].sales, root.year3Sales)
+      }
+      if (['AUSS', 'YAR'].includes(t)) assert.equal(curve.crossings.length, 2, t)
+      if (['INTC', 'TSLA', 'NOD'].includes(t)) assert.equal(curve.crossings.length, 0, t)
+      if (['NVDA', 'WMT', 'COST'].includes(t)) assert.equal(curve.crossings.length, 1, t)
+    }
     if (checks.requiredRate != null) {
       const required = checks.requiredRate
       const throughYear = mid.rows.reduce((sum, r) => sum + r.cashFlow / (1 + required) ** r.year, 0)
