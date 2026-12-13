@@ -33,6 +33,35 @@ const Financials = (() => {
     return (ppe + inventory + receivables - payables) / row.sales
   }
 
+  // Operating rent already reduces US GAAP EBIT. Remove the lease liability
+  // only if debt and sales both reconcile to the same dated snapshot.
+  function balanceSheet({ ccy, debt, sales, filings }) {
+    const b = filings?.obligations
+    const fallback = { snapshotDebt: debt, debt, otherClaims: 0, bridge: null }
+    if (!b || ccy !== 'USD') return fallback
+    const { current, nonCurrent, operatingLeases, financeLeases = 0, otherBorrowings = 0,
+      minorities = 0, preferred = 0, trailingSales } = b
+    if (![current, nonCurrent, operatingLeases, financeLeases, otherBorrowings,
+      minorities, preferred, trailingSales].every(v => Number.isFinite(v) && v >= 0)) return fallback
+    const borrowings = current + nonCurrent + financeLeases + otherBorrowings
+    if (Math.abs(borrowings + operatingLeases - debt) > 5 || Math.abs(trailingSales - sales) > 5) {
+      return fallback
+    }
+    return { snapshotDebt: debt, debt: borrowings, otherClaims: minorities + preferred, bridge: b }
+  }
+
+  function recentMargin({ quarters }, revenue, operating) {
+    if (quarters?.length !== 4) return null
+    const complete = quarters.every((r, i) => {
+      const days = i && (Date.parse(r.end) - Date.parse(quarters[i - 1].end)) / 86400000
+      return Number.isFinite(r.sales) && r.sales > 0 && Number.isFinite(r.operating) &&
+        (!i || (days >= 75 && days <= 105))
+    })
+    const sum = (key, start) => quarters.slice(start).reduce((total, r) => total + r[key], 0)
+    if (!complete || Math.abs(sum('sales', 0) - revenue) > 2 || Math.abs(sum('operating', 0) - operating) > 2) return null
+    return sum('operating', 2) / sum('sales', 2)
+  }
+
   // Only combine fiscal and year-to-date flows. Balance sheet items are point-in-time.
   function secHistory({ filings, sales, ccy }) {
     const { annual, interim } = filings
@@ -52,6 +81,7 @@ const Financials = (() => {
     const capital = annual.map(tangibleCapital).filter(Number.isFinite)
     return {
       ...series(annual), revenue, operating, matched, end: interim?.end ?? latest.end,
+      recentMargin: matched ? recentMargin(filings, revenue, operating) : null,
       cashMargin: cashMargins.length ? median(cashMargins) : null,
       capitalPerSale: capital.length >= 3 && capital.every(v => v > 0) ? median(capital) : null
     }
@@ -74,5 +104,5 @@ const Financials = (() => {
     return (cfo - capex - sbc + interest * (1 - shield)) / sales
   }
 
-  return { median, operatingInputs, tangibleCapital, cashProxy }
+  return { median, operatingInputs, balanceSheet, tangibleCapital, cashProxy }
 })()

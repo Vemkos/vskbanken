@@ -85,7 +85,9 @@ const DCF = (() => {
     const sector = byTicker.get(ticker)
     if (!sector || !listings[ticker]) throw new Error('Missing sector or data for ' + ticker)
     const company = listings[ticker]
-    const { ccy, price, shares, cash, debt, beta, tax, roc, growth, notes } = company
+    const { ccy, price, shares, cash, debt, beta, tax, roc, growth } = company
+    const balance = Financials.balanceSheet(company)
+    const notes = { ...company.notes, otherAssets: (company.notes.otherAssets ?? 0) - balance.otherClaims }
     const operating = Financials.operatingInputs(company)
     const { sales, ebit, history, margin } = operating
     if (![price, shares, sales, ebit, roc].every(v => Number.isFinite(v) && v > 0) ||
@@ -131,7 +133,8 @@ const DCF = (() => {
     const growthBand = Math.max(.03, history?.growthDeviation ?? 0)
     const marginBand = Math.max(exitMargin * .15, history?.marginDeviation ?? 0)
     return {
-      ...company, ticker, sector, industry, sales, ebit, history, snapshotSales: company.sales, snapshotEbit: company.ebit,
+      ...company, ...balance, notes, ticker, sector, industry, sales, ebit, history,
+      snapshotSales: company.sales, snapshotEbit: company.ebit,
       rf, erp, weight, shield, initialBeta, finalBeta: initialBeta, equityCost, debtCost, rate, finalRate: rate,
       initialTax, finalTax, years, initialGrowth, stableGrowth, initialReturn, margin, outlook, forecastYears,
       cyclical, incomeBased: funding === 'earnings', capitalPerSale, funding, bridgeLimit, growthBand, marginBand,
@@ -253,6 +256,9 @@ const DCF = (() => {
     const cycleMargin = inputs.history?.cycleMargin
     const historicalPx = cycleMargin > 0 && cycleMargin <= 1
       ? project(inputs, { exitMargin: cycleMargin }).px : null
+    const recentMargin = inputs.history?.recentMargin
+    const recentPx = recentMargin > 0 && recentMargin <= 1
+      ? project(inputs, { exitMargin: recentMargin }).px : null
     const benchmarkPx = inputs.outlook.length ? null
       : project(inputs, { growth: inputs.industry.growth - inputs.initialGrowth }).px
     // Finite-life alternatives for producers. No salvage value or closure cost.
@@ -271,7 +277,7 @@ const DCF = (() => {
       { name: 'WACC', low: { rate: -.01 }, high: { rate: .01 } }
     ].map(({ name, low, high }) => ({ name, low: project(inputs, low).px, high: project(inputs, high).px }))
     return { marketEV, nopat, noGrowth, neutralPx, noTerminal, sensitivity, stress,
-      requiredRate, benchmarkPx, historicalPx, ownerEarnings, ownerPx, conversion, unfundedPx, life }
+      requiredRate, benchmarkPx, historicalPx, recentPx, ownerEarnings, ownerPx, conversion, unfundedPx, life }
   }
 
   function evaluate(inputs) {

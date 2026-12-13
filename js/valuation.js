@@ -40,7 +40,8 @@
     if (Math.abs(third.sales / sales - 1) > .75 && initialGrowth < 0) {
       warnings.push(`The outlook implies a ${pct(1 - third.sales / sales)} sales decline in three years. Check the forecast period and revenue definition.`)
     }
-    if (mid.forecastPV < 0) warnings.push(`The first ${years} years have negative combined present value. All positive enterprise value comes from later cash flows.`)
+    if (mid.enterprise <= 0) warnings.push('Discounted operations have no positive value under these assumptions. Any remaining equity comes from net assets. Review investment needs and the margin recovery path.')
+    else if (mid.forecastPV < 0) warnings.push(`The first ${years} years have negative combined present value. All positive enterprise value comes from later cash flows.`)
     else if (mid.terminal > .8 * mid.enterprise) warnings.push(`Cash flows beyond year ${years} account for ${pct(mid.terminal / mid.enterprise)} of enterprise value.`)
     if (price < Math.min(bear.px, bull.px) || price > Math.max(bear.px, bull.px)) {
       warnings.push('The reference price falls outside the bear and bull cases.')
@@ -229,6 +230,37 @@
     </section>`
   }
 
+  function obligationDetails(inputs, link) {
+    const { bridge, debt, snapshotDebt } = inputs
+    if (!bridge) return `<p class="muted">Debt remains at the snapshot amount. The available filings do not fully reconcile borrowing and lease components for this period. Check whether operating leases also appear in debt.</p>`
+    const { current, nonCurrent, operatingLeases, financeLeases, otherBorrowings, preferred, minorities } = bridge
+    return `<details><summary>Borrowings and lease reconciliation</summary>
+      <p>USD millions · ${link(bridge.accn, bridge.end)}. Operating rent reduces operating profit. Counting the same lease liability again as financial debt would lower the equity estimate twice.</p>
+      ${table(['Component', 'Amount'], [
+        ['Current borrowings', num(current)], ['Long-term borrowings', num(nonCurrent)],
+        ...(financeLeases ? [['Finance leases', num(financeLeases)]] : []),
+        ...(otherBorrowings ? [['Other financing obligations', num(otherBorrowings)]] : []),
+        ['Debt used in DCF', num(debt)], ['Operating leases', num(operatingLeases)],
+        ['Reconstructed total', num(debt + operatingLeases)], ['Snapshot debt', num(snapshotDebt)],
+        ...(preferred ? [['Preferred capital', num(preferred)]] : []),
+        ...(minorities ? [['Minority interests', num(minorities)]] : [])
+      ])}
+      <p class="muted">Borrowings plus identified operating leases agree with the snapshot to within USD 5 million. Finance leases remain in debt.${inputs.otherClaims ? ' The book amounts of other investor claims are deducted separately in other net assets.' : ''}</p>
+    </details>`
+  }
+
+  function recentResults({ filings, history }, checks) {
+    if (history.recentMargin == null) return ''
+    return `<details><summary>Last four quarters and margin trend</summary>
+      ${table(['Quarter ended', 'Sales', 'Operating profit', 'Margin'], filings.quarters.map(r =>
+        [r.end, num(r.sales), num(r.operating), pct(r.operating / r.sales)]))}
+      <p>The latest two quarters together earned an operating margin of ${pct(history.recentMargin)}.
+      ${checks.recentPx == null ? '' : `Using this as the exit margin gives ${quote(checks.recentPx)} per share.`}
+      Seasonality and one-off costs can affect a six-month comparison.</p>
+      <p class="muted">USD millions. The sum of the quarters agrees with the trailing accounts within USD 2 million of rounding.</p>
+    </details>`
+  }
+
   function accounts(inputs, checks) {
     const { filings, history, snapshotSales, snapshotEbit, ebit, sales, notes } = inputs
     if (!filings) {
@@ -276,6 +308,8 @@
         ${table(['Period', 'Sales', 'Operating profit'], bridge)}
         <p class="muted">The latest annual filing plus year-to-date flows less the same period a year earlier forms a trailing year. Snapshot revenue is rounded to the nearest USD 10 million. A match within USD 5 million checks scale and timing but does not validate every line item.</p>
       </details>
+      ${recentResults(inputs, checks)}
+      ${obligationDetails(inputs, link)}
       <details><summary>Five years of operating and cash flow data</summary>
         ${table(['Year ended', 'Sales', 'Operating profit', 'Margin', 'CFO', 'Capex', 'CFO − capex', 'SBC', 'After SBC', 'Interest', 'Adjusted cash margin'], lines)}
         <p class="muted">Adjusted margin equals CFO less capex and SBC plus interest expense after a ${pct(inputs.shield)} tax shield, divided by sales. Interest expense approximates interest paid. Missing inputs leave a blank result.</p>

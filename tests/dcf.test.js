@@ -127,8 +127,8 @@ test('US figures retain fiscal periods and use reported income only on matching 
   const tickers = Object.keys(filingHistory)
   assert.equal(tickers.length, 31)
   const matched = tickers.filter(t => inputs(t).history.matched)
-  assert.equal(tickers.filter(t => filingHistory[t].interim).length, 20)
-  assert.equal(matched.filter(t => filingHistory[t].interim).length, 17)
+  assert.equal(tickers.filter(t => filingHistory[t].interim).length, 22)
+  assert.equal(matched.filter(t => filingHistory[t].interim).length, 20)
   assert.deepEqual(matched.filter(t => !filingHistory[t].interim), ['AAPL', 'DIS', 'QCOM', 'V'])
   for (const ticker of tickers) {
     const m = inputs(ticker)
@@ -154,6 +154,10 @@ test('US figures retain fiscal periods and use reported income only on matching 
   assert.equal(wmt.snapshotEbit, 30350)
   close(inputs('KO').ebit, 15337)
   close(inputs('META').ebit, 79380)
+  close(inputs('INTC').ebit, -2214 + 1182 + 2794)
+  close(inputs('CSCO').ebit, 15368 + 5598 - 3363)
+  close(inputs('ORCL').ebit, 20606 + 6728 - 4277)
+  close(inputs('INTC').history.recentMargin, (1796 + 2522) / (16128 + 16513))
   assert.equal(inputs('COST').history.matched, false)
   close(inputs('COST').sales, 311610)
   assert.equal(inputs('IBM').history.operating, null)
@@ -245,6 +249,48 @@ test('negative residual is retained and parent earnings are never charged twice 
   assert.equal(mid.px, 0)
   close(checks.ownerEarnings, (388 - 1334 + 628 + 1309 + 978) / 5)
   close(checks.ownerPx, checks.ownerEarnings / m.equityCost / m.shares)
+})
+
+test('only reconciled US lease balances leave operating rent out of financial debt', () => {
+  const adjusted = Object.keys(filingHistory).map(inputs).filter(m => m.bridge)
+  assert.equal(adjusted.length, 14)
+  for (const m of adjusted) {
+    const b = m.bridge
+    assert.ok(Math.abs(m.debt + b.operatingLeases - m.snapshotDebt) <= 5, m.ticker)
+    assert.ok(Math.abs(m.snapshotSales - b.trailingSales) <= 5, m.ticker)
+    close(m.debt, b.current + b.nonCurrent + (b.financeLeases ?? 0) + (b.otherBorrowings ?? 0))
+    close(m.notes.otherAssets, -((b.preferred ?? 0) + (b.minorities ?? 0)))
+  }
+  close(inputs('AMZN').debt, 7207 + 173125 + 14495 + 426 + 9300)
+  close(inputs('ORCL').debt, 7625 + 117712 + 9185)
+  close(inputs('ORCL').notes.otherAssets, -(4954 + 424))
+  close(inputs('TSLA').debt, 1387 + 8136)
+  close(inputs('TSLA').notes.otherAssets, -600)
+  assert.equal(inputs('WMT').bridge, null)
+  const aapl = listings.AAPL
+  const replace = props => Financials.balanceSheet({
+    ...aapl, filings: { ...aapl.filings, obligations: { ...aapl.filings.obligations, ...props } }
+  })
+  for (const bad of [{ current: null }, { trailingSales: 100 }, { operatingLeases: 100 }]) {
+    assert.equal(replace(bad).bridge, null)
+    close(replace(bad).debt, aapl.debt)
+  }
+})
+
+test('quarterly stresses keep the base case and reject missing or inconsistent periods', () => {
+  const m = inputs('INTC')
+  const { mid, checks } = DCF.evaluate(m)
+  assert.ok(mid.enterprise < 0 && mid.equity > 0)
+  close(checks.recentPx, DCF.project(m, { exitMargin: (1796 + 2522) / (16128 + 16513) }).px)
+  close(checks.unfundedPx, Math.max(0, (mid.equity - m.sales * m.initialGrowth * m.capitalPerSale) / m.shares))
+  const company = listings.INTC
+  const quarters = company.filings.quarters
+  for (const change of [{ sales: null }, { operating: 42 }, { end: quarters[1].end }]) {
+    const revised = [{ ...quarters[0], ...change }, ...quarters.slice(1)]
+    const state = Financials.operatingInputs({ ...company, filings: { ...company.filings, quarters: revised } })
+    assert.equal(state.history.recentMargin, null)
+    close(state.ebit, m.ebit)
+  }
 })
 
 test('unsupported inputs fail explicitly before an estimate is displayed', () => {
