@@ -72,6 +72,39 @@ test('cash available to shareholders uses five full fiscal years and the equity 
   assert.equal(loss.growth, null)
 })
 
+test('changing the mix keeps total sales and starting business accounts intact', () => {
+  for (const t of ['AAPL', 'AMZN', 'AMD', 'TSLA']) {
+    const m = inputs(t)
+    const { mid, checks } = DCF.evaluate(m)
+    const mix = checks.mix
+    assert.ok(mix, t)
+    const period = m.filings.interim ?? m.filings.annual.at(-1)
+    const { lines } = mix
+    close(lines.reduce((s, r) => s + r.profit, 0) - mix.source.sharedCosts, period.operating)
+    close(mix.initial, period.operating / period.sales)
+    close(lines.reduce((s, r) => s + r.share, 0), 1)
+    close(lines.reduce((s, r) => s + r.later, 0), 1)
+    const marginPath = [1, 2, 3].map(y => {
+      const volumes = lines.map(r => r.sales * (r.sales / r.prior) ** (y / mix.source.years))
+      const total = volumes.reduce((a, b) => a + b)
+      return lines.reduce((s, r, i) => s + volumes[i] * r.profit / r.sales, 0) / total
+        - mix.source.sharedCosts / period.sales
+    })
+    const alt = DCF.project({ ...m, marginPath, marginYears: 3, exitMargin: marginPath[2] }, {}, true)
+    close(mix.final, marginPath[2])
+    close(alt.px, mix.shiftPx)
+    for (const [i, r] of alt.rows.entries()) {
+      close(r.sales, mid.rows[i].sales)
+      close(r.rate, mid.rows[i].rate)
+    }
+    if (t === 'AAPL') close(mix.keepPx, mid.px)
+    if (t === 'AMD') assert.ok(mix.final > mix.initial && mix.initial > m.exitMargin)
+    if (t === 'TSLA') assert.ok(mix.shiftPx < mix.keepPx)
+    const revised = { ...m, history: { ...m.history, matched: false } }
+    assert.equal(DCF.evaluate(revised).checks.mix, null)
+  }
+})
+
 test('Oslo quarter checks retain currency and do not override the primary accounts', () => {
   assert.equal(Object.keys(osloInterims).length, 13)
   for (const [t, data] of Object.entries(osloInterims)) {
@@ -125,6 +158,16 @@ test('KOG order timing reconciles to the IFRS ambitions and charges net spending
   const sustained = { ...estimates, marginYears: 2, exitMargin: 16243 / 88361 }
   close(DCF.project(sustained).px, c.sustainedPx)
   close(DCF.project({ ...sustained, rate: c.sustainedRate, finalRate: c.sustainedRate }).px, m.price)
+  const { thesis, historicalWacc } = c.external
+  close(thesis.riskFree + thesis.beta * thesis.premium, historicalWacc)
+  const waccAt = beta => (m.rf + beta * m.erp + m.notes.countryPremium + m.industry.de * m.debtCost) / (1 + m.industry.de)
+  close(waccAt(c.impliedBeta), checks.requiredRate)
+  for (const r of c.risk) {
+    close(r.rate, waccAt(r.beta))
+    close(r.fadePx, DCF.project({ ...m, rate: r.rate }).px)
+    close(r.constantPx, DCF.project({ ...m, rate: r.rate, finalRate: r.rate }).px)
+  }
+  close(c.risk.at(-1).constantPx, mid.px)
   close(DCF.project({ ...m, rate: c.external.historicalWacc, finalRate: c.external.historicalWacc }).px,
     c.priorRatePx)
   for (const bad of [{ salesPath: [1, 2] }, { salesPath: [1, 0, 3] }, { marginPath: [2] },

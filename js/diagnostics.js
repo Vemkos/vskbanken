@@ -39,6 +39,34 @@ const Diagnostics = (() => {
     return { margin, px, today, growth }
   }
 
+  function salesMix(m, project) {
+    const source = businessLines[m.ticker]
+    if (!source || !m.history?.matched || !m.filings) return null
+    const { annual, interim } = m.filings
+    const period = interim ?? annual.at(-1)
+    const { lines, years, end, sharedCosts } = source
+    const prior = interim?.priorSales ?? annual.at(-1 - years)?.sales
+    const sum = fn => lines.reduce((total, row) => total + fn(row), 0)
+    if (end !== period.end || sum(r => r.prior) !== prior || sum(r => r.sales) !== period.sales ||
+        sum(r => r.profit) - sharedCosts !== period.operating) return null
+
+    // Extrapolate relative growth only. Weights sum to one every year so group
+    // sales stay on the original forecast. Common costs keep their share of sales.
+    const weight = (r, year) => r.sales * (r.sales / r.prior) ** (year / years)
+    const share = (r, year) => weight(r, year) / sum(s => weight(s, year))
+    const marginAt = year => sum(r => share(r, year) * r.profit / r.sales) - sharedCosts / period.sales
+    const marginPath = [1, 2, 3].map(marginAt)
+    if (!marginPath.every(v => Number.isFinite(v) && v >= 0 && v <= 1)) return null
+    const initial = period.operating / period.sales
+    const final = marginPath.at(-1)
+    const keep = project({ ...m, exitMargin: initial, marginYears: 1 })
+    const shift = project({ ...m, marginPath, exitMargin: final, marginYears: 3 })
+    return {
+      source, accn: period.accn, initial, final, keepPx: keep.px, shiftPx: shift.px,
+      lines: lines.map(r => ({ ...r, share: share(r, 0), later: share(r, 3) }))
+    }
+  }
+
   function quarters(m) {
     if (!m.interims) return null
     const { rows, ccy } = m.interims
@@ -52,7 +80,7 @@ const Diagnostics = (() => {
     return { status, sales, operating, margin, cfo: sum('cfo'), capex: sum('capex') }
   }
 
-  function orders(m, project, impliedRate, marketEV, solve) {
+  function orders(m, project, impliedRate, marketEV, solve, requiredRate) {
     if (!m.orderPlan) return null
     const external = externalChecks[m.ticker]
     const [first, second, third] = m.salesPath
@@ -76,13 +104,23 @@ const Diagnostics = (() => {
     const withEstimates = {
       ...m, salesPath: [...external.annual.map(row => row.sales), third], marginPath
     }
+    // Keep the operating cash flows fixed. The old equity betas already include
+    // historical leverage, so inserting them here is only a sensitivity.
+    const risk = [external.thesis.beta, m.beta, m.initialBeta].map(beta => {
+      const ke = m.rf + beta * m.erp + (m.notes.countryPremium ?? 0)
+      const rate = (1 - m.weight) * ke + m.weight * m.debtCost
+      return { beta, rate, fadePx: project({ ...m, rate }).px,
+        constantPx: project({ ...m, rate, finalRate: rate }).px }
+    })
+    const impliedBeta = requiredRate == null ? null :
+      ((requiredRate - m.weight * m.debtCost) / (1 - m.weight) - m.rf - (m.notes.countryPremium ?? 0)) / m.erp
     const sustained = project({ ...withEstimates, marginYears: 2 }, { exitMargin: marginPath.at(-1) }, true)
     return {
-      ...check, external, externalPx: project(withEstimates).px,
+      ...check, external, risk, impliedBeta, externalPx: project(withEstimates).px,
       sustainedPx: sustained.px, sustainedRate: impliedRate(marketEV, sustained),
       priorRatePx: project({ ...m, rate: external.historicalWacc, finalRate: external.historicalWacc }).px
     }
   }
 
-  return { equityCash, orders, quarters }
+  return { equityCash, orders, quarters, salesMix }
 })()

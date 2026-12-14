@@ -54,6 +54,8 @@ function review(ticker) {
     recent_margin_case: value(checks.recentPx), parent_earnings_case: value(checks.ownerPx),
     shareholder_cash_margin_pct: percentage(cashCheck?.margin), shareholder_cash_case: value(cashCheck?.px),
     required_10y_cash_growth_pct: percentage(cashCheck?.growth),
+    mix_constant_case: value(checks.mix?.keepPx), mix_change_case: value(checks.mix?.shiftPx),
+    mix_year3_margin_pct: percentage(checks.mix?.final),
     quarterly_check: quarters?.status ?? '', quarterly_margin_pct: percentage(quarters?.margin),
     external_orders_case: value(orderCheck?.externalPx), sustained_margin_case: value(orderCheck?.sustainedPx),
     sustained_implied_wacc_pct: percentage(orderCheck?.sustainedRate),

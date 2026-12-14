@@ -1,10 +1,48 @@
-// Qualitative checks only. This file never sets a price or changes a projection.
+// Evidence for scenarios and explanatory notes. No inputs to the base case.
 // Existing research sources and thesis assumptions for comparison only.
 const externalChecks = {
   KOG: {
     annual: [{ year: 2027, sales: 67291, ebit: 11759 }, { year: 2028, sales: 88361, ebit: 16243 }],
     target: { months: 12, count: 11, mean: 414.45, low: 320, high: 554 },
-    historicalWacc: .06607757836028372 // WACC!O19, combined group as of 2024
+    // WACC sheet O10–O14 and O19. Historical combined group with zero net debt weight.
+    thesis: { beta: .60604061999038095, riskFree: .03859, premium: .045356 },
+    historicalWacc: .06607757836028372,
+    historicalR2: .11218503962080739 // 60 monthly European market returns in research.html
+  }
+}
+
+// Sales by business, USD millions. The listed report's income and sales must
+// reconcile to the SEC data before a mix sensitivity can run. No price inputs.
+const businessLines = {
+  AAPL: {
+    period: 'FY 2024 to FY 2026', years: 2, end: '2026-09-26', profitType: 'Gross profit',
+    sharedCosts: 75539, source: '10-K, pp. 26–27', lines: [
+      { name: 'Products', prior: 294866, sales: 355533, profit: 139659 },
+      { name: 'Services', prior: 96169, sales: 123301, profit: 93943 }
+    ]
+  },
+  AMZN: {
+    period: '9M 2025 to 9M 2026', years: 1, end: '2026-09-30', profitType: 'Operating profit',
+    sharedCosts: 0, source: '10-Q, note 8', lines: [
+      { name: 'North America', prior: 299222, sales: 333172, profit: 26113 },
+      { name: 'International', prior: 111170, sales: 125094, profit: 4721 },
+      { name: 'AWS', prior: 93146, sales: 125803, profit: 48555 }
+    ]
+  },
+  AMD: {
+    period: '9M 2025 to 9M 2026', years: 1, end: '2026-09-26', profitType: 'Operating profit',
+    sharedCosts: 3193, source: '10-Q, segment reporting', lines: [
+      { name: 'Data Center', prior: 11255, sales: 21039, profit: 6584 },
+      { name: 'Client and Gaming', prior: 10610, sales: 11168, profit: 1730 },
+      { name: 'Embedded', prior: 2504, sales: 2959, profit: 1177 }
+    ]
+  },
+  TSLA: {
+    period: '9M 2025 to 9M 2026', years: 1, end: '2026-09-30', profitType: 'Gross profit',
+    sharedCosts: 12908, source: '10-Q, p. 28', lines: [
+      { name: 'Automotive and services', prior: 60992, sales: 70241, profit: 12419 },
+      { name: 'Energy generation and storage', prior: 8934, sales: 8428, profit: 2546 }
+    ]
   }
 }
 

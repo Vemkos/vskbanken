@@ -303,8 +303,9 @@ const DCF = (() => {
     const requiredRate = impliedRate(marketEV, mid)
     const growthTest = salesSensitivity(inputs)
     const cashCheck = Diagnostics.equityCash(inputs, mid, solve)
-    const orderCheck = Diagnostics.orders(inputs, project, impliedRate, marketEV, solve)
+    const orderCheck = Diagnostics.orders(inputs, project, impliedRate, marketEV, solve, requiredRate)
     const quarters = Diagnostics.quarters(inputs)
+    const mix = Diagnostics.salesMix(inputs, project)
     const annual = inputs.esef?.annual
     // Profit attributable to the parent has already borne interest and minorities.
     // Only compare in the listing currency and over a complete comparable series.
@@ -338,7 +339,7 @@ const DCF = (() => {
     ].map(({ name, low, high }) => ({ name, low: project(inputs, low).px, high: project(inputs, high).px }))
     return { marketEV, nopat, noGrowth, neutralPx, noTerminal, sensitivity, stress,
       requiredRate, growthTest, benchmarkPx, historicalPx, recentPx, ownerEarnings, ownerPx, conversion,
-      industryRiskPx, persistentRiskPx, unfundedPx, life, cashCheck, orderCheck, quarters }
+      industryRiskPx, persistentRiskPx, unfundedPx, life, cashCheck, orderCheck, quarters, mix }
   }
 
   function evaluate(inputs) {
