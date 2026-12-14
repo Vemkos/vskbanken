@@ -451,7 +451,7 @@
         <p class="muted"><a href="https://newsweb.oslobors.no/message/685054">Q3 release</a> · <a href="https://www.kongsberg.com/investor-relations/financial-calendar/Q-3/2026/">Report, note 5</a> · <a href="https://newsweb.oslobors.no/message/688233">7 December order</a> · <a href="https://newsweb.oslobors.no/message/688507">9 December announcement</a></p>
       </details>
       <h3>Comparison with external estimates</h3>
-      <p>External forecasts and analyst targets are taken from the December snapshot. They serve as cross-checks only.</p>
+      <p>Our base estimate of <b>NOK ${num(mid.px)} per share</b> uses the delivery schedule and reported margins for the business that remains after the Maritime separation. Using the external revenue and EBIT forecasts for 2027 and 2028, then gradually returning to the base margin by 2033, gives <b>NOK ${num(check.marginCases[1].px)}</b>. Two forecast years give us little evidence that the higher margin will last indefinitely.</p>
       ${table(['NOK million', '2027 model', '2027 external', '2028 model', '2028 external'], [
         ['Revenue', ...external.annual.flatMap((row, i) => [num(mid.rows[i].sales), num(row.sales)])],
         ['EBIT', ...external.annual.flatMap((row, i) => [num(mid.rows[i].sales * mid.rows[i].operatingMargin), num(row.ebit)])]
