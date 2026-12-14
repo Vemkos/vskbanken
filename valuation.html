@@ -217,6 +217,13 @@ article:first-child,.dark{background:rgba(16,62,52,.96)}
     if (focusFirst) list.firstElementChild.focus();
   }
   input.removeAttribute('list');
+  input.addEventListener('focus', () => {
+    if (input.value) input.select();
+  });
+  input.addEventListener('click', event => {
+    if (event.detail === 1 && !event.shiftKey && input.value &&
+        input.selectionStart === input.selectionEnd) input.select();
+  });
   toggle.hidden = false;
   toggle.addEventListener('click', () => {
     if (!list.hidden && all) close();
