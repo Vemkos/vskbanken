@@ -80,7 +80,7 @@ const Diagnostics = (() => {
     return { status, sales, operating, margin, cfo: sum('cfo'), capex: sum('capex') }
   }
 
-  function orders(m, project, impliedRate, marketEV, solve, requiredRate) {
+  function orders(m, mid, { project, impliedRate, marketEV, solve, requiredRate }) {
     if (!m.orderPlan) return null
     const external = externalChecks[m.ticker]
     const [first, second, third] = m.salesPath
@@ -101,6 +101,14 @@ const Diagnostics = (() => {
     }
     if (!external) return check
     const marginPath = external.annual.map(row => row.ebit / row.sales)
+    // An isolated year keeps every other year at the base sales and EBIT margin.
+    const byYear = external.annual.map((row, index) => {
+      const salesPath = [...m.salesPath]
+      const margins = mid.rows.slice(0, external.annual.length).map(r => r.operatingMargin)
+      salesPath[index] = row.sales
+      margins[index] = marginPath[index]
+      return { year: row.year, px: project({ ...m, salesPath, marginPath: margins }).px }
+    })
     const withEstimates = {
       ...m, salesPath: [...external.annual.map(row => row.sales), third], marginPath
     }
@@ -116,7 +124,7 @@ const Diagnostics = (() => {
       ((requiredRate - m.weight * m.debtCost) / (1 - m.weight) - m.rf - (m.notes.countryPremium ?? 0)) / m.erp
     const sustained = project({ ...withEstimates, marginYears: 2 }, { exitMargin: marginPath.at(-1) }, true)
     return {
-      ...check, external, risk, impliedBeta, externalPx: project(withEstimates).px,
+      ...check, external, byYear, risk, impliedBeta, externalPx: project(withEstimates).px,
       sustainedPx: sustained.px, sustainedRate: impliedRate(marketEV, sustained),
       priorRatePx: project({ ...m, rate: external.historicalWacc, finalRate: external.historicalWacc }).px
     }

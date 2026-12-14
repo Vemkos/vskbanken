@@ -7,13 +7,16 @@ A portfolio of finance projects, tools, and experiments. [Visit VSKBank](https:/
 Explore discounted cash flow estimates for 77 companies. The [sector files](js/models/) set the operating assumptions, [financials.js](js/financials.js) checks reported periods and [dcf.js](js/dcf.js) calculates cash flows. The same code runs in the browser and the command-line review.
 
 - [Sources, formulas and model limits](FINANCIALS.md)
-- [13 December 2026 review](reviews/2026-12-13.md) and [company-level figures](reviews/2026-12-13.csv)
+- [14 December 2026 review of Kongsberg, Apple and large gaps](reviews/2026-12-14.md) and [results for all 77 companies](reviews/2026-12-14.csv)
+- [Previous review](reviews/2026-12-13.md) and [earlier figures](reviews/2026-12-13.csv)
+
+The closing price is a same-date comparison. It has no role in setting the base valuation. The five Research shortcuts remember successful company views in the current browser's local storage, newest first. Unused positions show suggestions.
 
 The site uses static files. To test the models and inspect selected companies locally, use Node.js 22 or later. No dependency install is required.
 
 ```sh
 node --test
-node scripts/valuation-report.js WMT NVDA LSG
+node scripts/valuation-report.js KOG KMAR AAPL WMT NVDA
 node scripts/valuation-report.js > /tmp/vsk-review.csv
 ```
 

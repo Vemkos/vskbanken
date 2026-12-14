@@ -1,13 +1,14 @@
 # VSK Research financial inputs and DCF method
 
-The [Research page](https://vemkos.github.io/vskbanken/valuation.html) is an AI-assisted valuation experiment. The [13 December 2026 review](reviews/2026-12-13.md) explains the largest discrepancies. All [company results](reviews/2026-12-13.csv) use the **11 December 2026 snapshot**. The browser does not fetch new figures. A later filing, share issue, split or change in corporate structure can invalidate a result.
+The [Research page](https://vemkos.github.io/vskbanken/valuation.html) is an AI-assisted valuation experiment. The [14 December 2026 review](reviews/2026-12-14.md) explains the largest discrepancies. All [company results](reviews/2026-12-14.csv) use the **11 December 2026 snapshot**. The browser does not fetch new figures. A later filing, share issue, split or change in corporate structure can invalidate a result.
 
 A reference price enters comparisons and reverse calculations only. It never supplies the cash flows, financing mix or base-case valuation. A large discrepancy is a reason to investigate. No historical validation of forecast accuracy is claimed.
 
 ## Reading a result
 
 - Amounts are in millions of the stated currency. Share counts are in millions. Prices are per share. Rates in JavaScript are decimal fractions.
-- **Model value** is the discounted value of operating cash flows plus cash and other assets less debt and other claims, divided by shares.
+- **DCF value** is the discounted value of operating cash flows plus cash and other assets less debt and other claims, divided by shares.
+- **Value vs close** is `(DCF value − closing price) / closing price` for the same date. A −50% gap means the estimate is half the reference price. It says nothing about the next year's return.
 - **Uncovered** means the group model left no positive equity. The reconciliation preserves the signed balance. Limited liability, separate project debt, refinancing, liquidation proceeds and options can make recovery very different.
 - **Asset residual** means discounted operations are non-positive and net assets leave a positive balance. The headline omits a percentage comparison in both cases.
 - **What drives the estimate** shows what each of margin, WACC and sales growth alone would need to do to explain the reference. The interactive curve varies growth and the capital required to fund it. **Test your own assumptions** lets several inputs move together without changing the saved base case.
@@ -69,6 +70,30 @@ The US/EU identifiers in each sector file refer to the corresponding industry ro
 
 The [December 1 implied premium series](https://pages.stern.nyu.edu/~adamodar/pc/implprem/ERPbymonth.xlsx) ([archived observation](https://github.com/c7gzyvh4rk-commits/EZ-Stock-Tool/blob/39f8d31186eb58a89c2b1142fe1fb239a607ef7a/data/damodaran/history/erp-2026-12.json)) supplies 3.97% for the mature-market equity premium and 4.96% for the paired US Treasury yield. NOK retains the project's [Norwegian ten-year yield](https://uk.investing.com/rates-bonds/norway-10-year-bond-yield-historical-data) of 4.209%. These rates have different observation dates from the closing prices.
 
+## Closing prices and market risk
+
+The [dated checks](js/data/market.js) compare all 77 reference prices with archived closes on **11 December 2026**. A matching close checks the ticker, date and price level. The underlying feeds may overlap and do not independently certify the company accounts, growth forecasts or values.
+
+| Archive | Coverage and use |
+| --- | --- |
+| [US prices and US500](https://github.com/curry1004angel/us-stock-data/tree/dd2c86ce8465da251f17f1c019c96f57b5ccc646/data) and [S&P 500 Pulse](https://github.com/Shimon-Tugeman/sp500-pulse-data/blob/032bacac944eb7033213a0fdc76e6df491ab7b46/data/latest.json) | Both closes match all 31 US listings. The first archive also supplies price histories. |
+| [Oslo screener](https://github.com/keresell-coder/oslo-screener/blob/ee2e52212de61d2e330040253691cebd16062c21/report_2026-12-13T131300Z.csv) | 42 current quotes with both observation date and last valid trading date equal to the session. KMAR has only this check. |
+| [Oslo market series](https://github.com/junaidhaji-coder/tdn-julekuler/blob/2d27a239a6a0786709356ff31a617278fe1ce661/data/market.json) | 45 matches. BWLPG, HAFNI, SNI and WAWI have only this check. Both Oslo archives agree on the other 41. |
+| [Quarterly series](https://github.com/keresell-coder/oslo-market-workspace/blob/dc6be0566d36bc72d6af3a381bf46d2e62848389/docs/data/fundamentals-all.json) | Yahoo Finance via yfinance, collected 2 December 2026. Thirteen Oslo listings have the four quarters from December 2025 through September 2026. |
+
+**Quarterly comparison.** Add revenue and operating income in the reporting currency. Compare absolute amounts only when the listing currency matches. Allow NOK 5m on each line for snapshot rounding. Flag differences for review and preserve the original inputs. A different reporting currency permits a margin comparison. Capital spending keeps its negative cash-flow sign. Cash from operations can include discontinued activities, advances and unusual working capital movements.
+
+**US equity risk.** Regress simple stock price returns on S&P 500 price returns with an intercept. Use the same session for each stock and the index, with no dividend reinvestment. The two windows cover 60 monthly returns through 30 November and 156 weekly returns through 27 November 2026. Neither includes the closing price under review. The monthly coefficients reproduce all 31 stored company betas to two decimal places. The screen also shows the ordinary slope standard error and R². These measures describe the sample and omit structural breaks, differences in leverage and future business risks.
+
+The base case starts with the median of three equity betas, the two measured slopes and the industry equity beta at target financing. This limits the influence of one extreme estimate. The stock samples overlap and may both reflect the same unusual period. The median is a modelling choice, with no claim that it minimises forecast errors. Avoid adjusting the two stock betas for leverage a second time. Industry debt weights remain fixed for comparability. Where both return series are unavailable, including the Norwegian listings, use the regional industry beta throughout. A short history after a separation cannot establish a reliable long-term beta.
+
+The [price check script](scripts/market-check.py) reads the ticker list and reference prices from the [previous frozen comparison](reviews/2026-12-13.csv). Rebuilding only this evidence requires network access, Python 3.11 or later and the Python DuckDB package. No Python dependency is needed to run the site or the models.
+
+```sh
+python3 scripts/market-check.py > /tmp/vsk-market.js
+cmp /tmp/vsk-market.js js/data/market.js
+```
+
 ## Calculation
 
 [Financial checks](js/financials.js) precede [assumptions, projection and diagnostics](js/dcf.js). The site and review script load the same [sector files](js/models/).
@@ -77,13 +102,13 @@ The [December 1 implied premium series](https://pages.stern.nyu.edu/~adamodar/pc
 
 1. Compound the stated annual revenue outlook for three years, preserving negative observations. Specific milestones can extend the explicit forecast. Transition for seven or twelve more years as set by the sector. The transition starts from the last growth assumption constrained to zero or above and a ceiling based on historical sales growth, initial capital returns and a default 15% limit. The ceiling is at least the stable growth rate. Shipping resets to stable growth in year four. The ceiling never truncates the first three years.
 2. Move the EBIT margin towards the sector's exit assumption, or a documented company assumption. Keep the initial effective tax rate for cyclical models. Elsewhere it rises to the domestic rate when lower. Missing starting taxes default to 21% for USD and 22% for NOK. After-tax operating profit is `sales × margin × (1 − tax)`.
-3. Deduct the investment needed for the following year's growth. The base case assumes year-one capacity has already been funded. An alternative pays for that investment today. A fall in sales releases no capital automatically.
+3. Deduct the investment needed for the following year's growth. Unless explicit investment budgets are available, assume year-one capacity has already been funded. An alternative pays for that investment today. A fall in sales releases no capital automatically.
 4. For an asset-based budget, multiply next year's positive sales increment by capital per sale. Prefer documented company capital, then a qualifying historical balance sheet ratio. Fallbacks use the issuer's after-tax margin divided by ROIC, the inverse of industry turnover, or the geometric mean of those two estimates. Earnings-based sectors instead start with the geometric mean of company and industry returns when operating capital is unavailable.
 5. During the transition, fade the asset budget into `after-tax operating profit × next growth / stable ROIC`. Earnings-based forecasts use the same expression with a gradually changing incremental ROIC. At maturity new growth still requires capital. Default stable ROIC is the smaller of issuer-derived incremental returns, industry return and the sector cap, with WACC as a floor. Some sectors assume new projects earn exactly WACC. These are modelling choices, as are the horizon and long-run growth rate.
 
 | Models | Main judgement |
 | --- | --- |
-| [Industrials](js/models/industrials.js) | Blend halfway to peer margins on forecast new volume only. |
+| [Industrials](js/models/industrials.js) | Blend halfway to peer margins on new volume. Use documented delivery schedules, investment and margin evidence where available. |
 | [Engineering](js/models/engineering.js), [infrastructure](js/models/infrastructure.js), [healthcare](js/models/healthcare.js) | Retain the current margin. Expansion budgets differ with capital intensity. |
 | [Materials](js/models/materials.js), [offshore](js/models/offshore.js), [shipping](js/models/shipping.js) | Compare the required unlevered return with historical ROIC adjusted for forecast sales declines. Reduce above-cycle margins over seven years. |
 | [Oil and gas](js/models/energy.js) | Apply the square root of that normalisation factor. Show finite production alongside the continuing case. |
@@ -91,12 +116,23 @@ The [December 1 implied premium series](https://pages.stern.nyu.edu/~adamodar/pc
 | [Semiconductors](js/models/semiconductors.js) | Use company-specific five-year total operating income over total sales, counting loss years. Prefer a documented recovery case where available. |
 | [Software](js/models/software.js), [payments](js/models/payments.js), [brands](js/models/consumer.js), [retail](js/models/retail.js) | Retain margins through a longer transition. Retail expansion uses an asset budget. |
 
+### Kongsberg deliveries and funding
+
+The [industrials model](js/models/industrials.js) uses a delivery schedule when dated order data are available. KOG follows this path using [Q3 note 5 and the original research](research.html#report). The separate [Kongsberg Maritime](https://vemkos.github.io/vskbanken/valuation.html?ticker=KMAR) listing uses its own accounts. Amounts below are in NOK millions.
+
+1. Estimate full-year 2026 sales as `29,670 + 11,488 × 9,593 / 8,266 = 43,002`. The multiplier repeats the previous Q4 conversion of scheduled revenue into reported revenue.
+2. Add the prior year's implied unbooked amount of `43,002 − 26,633 = 16,369` to `51,299` scheduled for 2027. The result of 67,668 has 75.81% order cover. The forecast includes an allowance for future business. New contract announcements are never added again at face value.
+3. Keep the 2029 and 2033 ambitions of 100,000 and 150,000 on a comparable IFRS basis using the ratio `29,670 / 30,951`. Sales compound evenly from 2027 to 2029 and then from 2029 to 2033. The displayed three-year CAGR uses the September trailing base of 39,263. The step to 2027 spans more than a year of reported activity. Year one approximates the first full year from the December valuation date and omits the small remaining December stub. No separate full Q4 cash flow is added.
+4. Net spending for 2027–28 is `(1,918 + 256) / 29,670 − (174 + 110) / 10,842` of each year's sales. This uses nine-month spending and Q3 depreciation. Assume no additional customer funding or working capital change. The initial budget from 2029 uses 1,309 of investment per 7,701 of added sales. Stable returns use the original research's segment-weighted 13.72% proxy.
+5. The timing stress defers 5% of scheduled 2027 sales and associated spending to 2028 with full catch-up. A separate stress cuts both milestones by 10%. The external check substitutes the [December operating estimates](research.html#report) for 2027 and 2028, then either restores the original margin in 2029 or maintains the external 2028 margin. Holding the base margins and WACC fixed, the later growth check varies only the 2030–33 rate between zero and 50% before the normal transition.
+6. The [thesis workbook](projects/kongsberg-thesis/Kongsberg%20Gruppen.xlsx), sheet `WACC`, cells O10–O19, gives the historical beta, financing inputs and 6.61% WACC for the combined group. The historical Oslo beta and the [European regression](research.html#capital) both span a different business mix. The comparison tests each beta at current inputs, first reverting to the industry after 2033 and then holding the rate constant. No old share price or broker target sets the estimate.
+
 ### Discounting and residual claims
 
-For industry debt/equity `D/E`, use a tax shield equal to the lower of domestic and starting tax rates. The company beta is displayed for comparison.
+For industry debt/equity `D/E`, use a tax shield equal to the lower of domestic and starting tax rates. Use the [risk estimates above](#closing-prices-and-market-risk) for initial equity beta. After the explicit outlook, WACC transitions linearly to the industry rate by the last forecast year. The mature WACC governs the stable return floor. All WACC shocks shift the entire discount path by the same number of percentage points.
 
 ```text
-equity beta     = asset beta × (1 + (1 − shield) × D/E)
+industry beta   = asset beta × (1 + (1 − shield) × D/E)
 cost of equity  = risk-free rate + equity beta × equity premium + country premium
 net debt cost   = (risk-free rate + debt spread) × (1 − shield)
 WACC            = (cost of equity + D/E × net debt cost) / (1 + D/E)
@@ -107,6 +143,15 @@ equity          = enterprise + cash − borrowings + other net assets
 ```
 
 The default debt spread is two percentage points and the default extra country premium is zero. Debt weights are industry estimates. The equity bridge uses company debt. Each year is discounted once. The last explicit year funds stable growth, so the first cash flow of the perpetuity is the following year's FCFF. WACC and stable ROIC must both exceed stable growth. Finite production cases cancel the investment after the last operating year and assume no salvage proceeds or closure costs.
+
+### Other checks on shareholder cash and business mix
+
+[Diagnostics](js/diagnostics.js) run after the model. They do not set the base case.
+
+- **Shareholder cash.** Divide total cash from operations less capital spending and stock compensation by total sales over five fiscal years. This charges stock compensation as a cost, assumes no new net borrowing and retains interest expense in operating cash flow. Apply the margin to forecast revenue and discount at each year's cost of equity. Do not add cash, subtract debt or count buybacks again. Changing borrowing, acquisitions, cash balances, working capital or a surge in capital spending can undermine this approximation. Of 31 US companies, 27 have complete inputs and 24 have a positive starting margin.
+- **Ten-year growth hurdle.** Multiply the cash margin by trailing sales and divide by current shares. Starting from that amount, solve for a constant annual growth rate over ten years, then apply stable growth. Discount using the same cost of equity path as the cash check. Search between −50% and 100%. Missing data, non-positive starting cash and solutions outside the interval leave the implied growth blank.
+- **Business mix.** The [reported lines](js/data/review.js) reconcile to sales in both comparison periods and to operating profit in the latest period. Use Apple's FY 2024–26 product and services results, Amazon's and AMD's nine-month segment earnings, and Tesla's nine-month gross profits by business. For each line multiply latest sales by its historical annual growth factor raised to the forecast year, then divide by the sum across lines. Apply these weights to reported line margins, retaining group costs as a fraction of sales. Apply the resulting margins for three years and hold the final mix thereafter. Compare with a constant margin from the same reporting period. Both cases use base total sales, rates and investment rules. The constant case can differ from the DCF because a nine-month margin can differ from trailing or normalised earnings. Fast growth in a single period can produce implausible long-run shares.
+- **Financing.** Discount the same FCFF twice more, once at the industry rate throughout and once at the initial rate throughout. Both tests also change the rate applied to the continuing cash flow. The terminal investment budget stays fixed to isolate the effect of discounting.
 
 ### Sensitivities and limitations
 
@@ -122,4 +167,5 @@ The default debt spread is two percentage points and the default extra country p
 1. Check the dated period, units, corporate actions, share count and original filing. Preserve missing fields. A new snapshot needs a fresh reconciliation of flows and balance sheet dates.
 2. Edit company inputs in [js/data](js/data/), the appropriate [sector file](js/models/) for rules, or the [shared engine](js/dcf.js) for common mathematics. Keep the rationale alongside the rule. Register a new sector in [valuation.html](valuation.html) before the UI script. A listing must appear in exactly one sector. Update the directory and coverage checks when adding listings.
 3. Run `node --test`. Run `node scripts/valuation-report.js` for the full directory or append tickers for a subset. The [loader](scripts/load-models.js) follows the page's script order, so tests exercise the actual models.
-4. Compare the cash-flow bridge, required assumptions, signed equity and low/high scenarios. Inspect any material change using the underlying reports. The dated CSV retains the earlier engine's results in an additional `previous_model` column for comparison. Store future reviews separately.
+4. Compare the cash-flow bridge, required assumptions, signed equity and low/high scenarios. Inspect any material change using the underlying reports. The [13 December CSV](reviews/2026-12-13.csv) is a historical comparison. Its extra `previous_model` column belongs to that review. The [14 December CSV](reviews/2026-12-14.csv) comes directly from the review script. Store future reviews separately.
+5. In the new export, `wacc_pct` is the starting WACC, `mature_wacc_pct` is the final WACC and `implied_wacc_pct` is a single constant rate. `price_check` records a matching close date. The fields ending in `_case` show amounts per share, with non-positive and unavailable outcomes left blank. `signed_equity_m` retains a deficit. `gap_pct` requires positive operating and equity values.

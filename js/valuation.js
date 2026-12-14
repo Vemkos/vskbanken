@@ -365,7 +365,7 @@
           ['Industry at target leverage', num(m.finalBeta), '—', '—']
         ])}
         <p>The middle of the three beta estimates is ${num(m.initialBeta)}. This limits the effect of a single extreme result. Both stock estimates use overlapping periods and exclude the December close. A low R² means the index explains little of the stock’s variation. Even a low beta can coexist with high business risk.</p>
-        <p class="muted">All three cases use identical operating cash flows, industry debt weights and tax shields. The two constant-rate cases also change the discount rate on continuing operations.</p>
+        <p class="muted">The rate comparison holds operating cash flows, industry debt weights and tax shields fixed. The constant-rate cases use the same rate for continuing operations.</p>
       </details>
       ${!cash ? '<p class="muted">An incomplete five-year cash series prevents the shareholder cash check.</p>'
         : cash.px == null ? `<p>Cash after investment and share compensation was ${pct(cash.margin)} of sales over five years. A non-positive starting amount cannot support a growing perpetuity in this check.</p>`
@@ -413,7 +413,8 @@
         ['Move 5% of 2027 scheduled sales into 2028', quote(check.delayed)],
         ['10% below the 2029 and 2033 sales ambitions', quote(check.slower)],
         ['20% higher initial investment budget', quote(check.funding)],
-        ['External sales and EBIT through 2028', quote(check.externalPx)],
+        ...check.byYear.map(r => ['External sales and EBIT for ' + r.year + ' only', quote(r.px)]),
+        ['External sales and EBIT for both years', quote(check.externalPx)],
         ['Also maintain the 2028 margin of ' + pct(margin), quote(check.sustainedPx)],
         ['Base cash flows at the former group WACC of ' + pct(external.historicalWacc), quote(check.priorRatePx)]
       ], (i, j) => i === 0 && j === 1)}
@@ -453,7 +454,7 @@
         ])}
         <p class="muted">Yahoo Finance quarterly series archived ${fetched}. Capital spending is shown as a cash outflow. The series is a secondary check. Cash flow can include discontinued operations or changes in working capital. Figures do not replace the model inputs.</p>
       </details>
-      ${m.ticker === 'KMAR' ? '<p>The four quarters span the separation. No five-year standalone series is assumed. The acquisition of Berg Propulsion closed on 1 October, after the balance sheet date. <a href="https://newsweb.oslobors.no/message/685178">Q3 announcement</a> · <a href="https://newsweb.oslobors.no/message/683448">Acquisition notice</a></p>' : ''}
+      ${m.ticker === 'KMAR' ? '<p>The four quarters span the separation. No five-year standalone series is assumed. Kongsberg Maritime announced completion of the Berg Propulsion acquisition on 1 October, after the balance sheet date. <a href="https://newsweb.oslobors.no/message/685178">Q3 announcement</a> · <a href="https://newsweb.oslobors.no/message/683448">Acquisition notice</a></p>' : ''}
     </section>`
   }
 

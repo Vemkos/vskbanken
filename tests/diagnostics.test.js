@@ -155,6 +155,10 @@ test('KOG order timing reconciles to the IFRS ambitions and charges net spending
     ...m, salesPath: [67291, 88361, y29.sales], marginPath: [11759 / 67291, 16243 / 88361]
   }
   close(DCF.project(estimates).px, c.externalPx)
+  close(DCF.project({ ...m, salesPath: [67291, y28.sales, y29.sales],
+    marginPath: [11759 / 67291] }).px, c.byYear[0].px)
+  close(DCF.project({ ...m, salesPath: [y27.sales, 88361, y29.sales],
+    marginPath: [y27.operatingMargin, 16243 / 88361] }).px, c.byYear[1].px)
   const sustained = { ...estimates, marginYears: 2, exitMargin: 16243 / 88361 }
   close(DCF.project(sustained).px, c.sustainedPx)
   close(DCF.project({ ...sustained, rate: c.sustainedRate, finalRate: c.sustainedRate }).px, m.price)

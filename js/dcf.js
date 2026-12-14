@@ -303,7 +303,7 @@ const DCF = (() => {
     const requiredRate = impliedRate(marketEV, mid)
     const growthTest = salesSensitivity(inputs)
     const cashCheck = Diagnostics.equityCash(inputs, mid, solve)
-    const orderCheck = Diagnostics.orders(inputs, project, impliedRate, marketEV, solve, requiredRate)
+    const orderCheck = Diagnostics.orders(inputs, mid, { project, impliedRate, marketEV, solve, requiredRate })
     const quarters = Diagnostics.quarters(inputs)
     const mix = Diagnostics.salesMix(inputs, project)
     const annual = inputs.esef?.annual
