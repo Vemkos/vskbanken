@@ -160,8 +160,8 @@ const DCF = (() => {
       Math.max(finalRate, Math.min(industry.roc, initialReturn, sector.returnCap ?? .12))
     // Limit the post-forecast transition only. Preserve the actual 3Y outlook,
     // including large expected declines in freight and service revenue.
-    const bridgeLimit = Math.max(stableGrowth,
-      Math.min(sector.transitionCeiling ?? .15, history?.salesCagr ?? industry.growth, initialReturn))
+    const capacityLimit = Math.max(stableGrowth, Math.min(sector.transitionCeiling ?? .15, initialReturn))
+    const bridgeLimit = Math.max(stableGrowth, Math.min(capacityLimit, history?.salesCagr ?? industry.growth))
     const growthBand = Math.max(.03, history?.growthDeviation ?? 0)
     const marginBand = Math.max(exitMargin * .15, history?.marginDeviation ?? 0)
     return {
@@ -170,7 +170,7 @@ const DCF = (() => {
       rf, erp, weight, shield, hasReturns, initialBeta, finalBeta, equityCost, finalEquityCost, debtCost, rate, finalRate,
       orderPlan: policy.orderPlan, salesPath: policy.salesPath, netCapexRates: policy.netCapexRates,
       initialTax, finalTax, years, initialGrowth, stableGrowth, initialReturn, margin, outlook, forecastYears,
-      cyclical, incomeBased: funding === 'earnings', capitalPerSale, funding, bridgeLimit, growthBand, marginBand,
+      cyclical, incomeBased: funding === 'earnings', capitalPerSale, funding, bridgeLimit, capacityLimit, growthBand, marginBand,
       exitMargin, stableReturn, marginYears: policy.marginYears ?? years, peerReturn: policy.peerReturn,
       resetGrowth: policy.resetGrowth ?? false
     }
@@ -306,6 +306,8 @@ const DCF = (() => {
     const orderCheck = Diagnostics.orders(inputs, mid, { project, impliedRate, marketEV, solve, requiredRate })
     const quarters = Diagnostics.quarters(inputs)
     const mix = Diagnostics.salesMix(inputs, project)
+    const targets = Diagnostics.targets(inputs, mid)
+    const transition = Diagnostics.transition(inputs, mid, project)
     const annual = inputs.esef?.annual
     // Profit attributable to the parent has already borne interest and minorities.
     // Only compare in the listing currency and over a complete comparable series.
@@ -339,7 +341,7 @@ const DCF = (() => {
     ].map(({ name, low, high }) => ({ name, low: project(inputs, low).px, high: project(inputs, high).px }))
     return { marketEV, nopat, noGrowth, neutralPx, noTerminal, sensitivity, stress,
       requiredRate, growthTest, benchmarkPx, historicalPx, recentPx, ownerEarnings, ownerPx, conversion,
-      industryRiskPx, persistentRiskPx, unfundedPx, life, cashCheck, orderCheck, quarters, mix }
+      industryRiskPx, persistentRiskPx, unfundedPx, life, cashCheck, orderCheck, quarters, mix, targets, transition }
   }
 
   function evaluate(inputs) {

@@ -91,6 +91,53 @@
     </details>`
   }
 
+  function analystPanel(m, mid, targets) {
+    if (!targets) return ''
+    const { primary, second, multiples } = targets
+    const date = iso => new Intl.DateTimeFormat('en-GB', {
+      day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC'
+    }).format(new Date(iso))
+    const source = r => `<a href="${r.source.url}">${r.provider}</a> · ${date(r.source.collected)}`
+    const comparison = r => [
+      [r.provider + ' · ' + r.count + ' analysts', ...[r.low, r.mean, r.high].map(num)],
+      ['Discounted for comparison', ...[r.pvLow, r.pvMean, r.pvHigh].map(num)]
+    ]
+    const rows = [primary, second].filter(Boolean)
+    return `<details id="analyst-comparison">
+      <summary>Analyst targets and today’s value</summary>
+      <p>Our DCF of <b>${num(mid.px)} ${m.ccy}</b> falls ${primary.position.toLowerCase()} the discounted range from ${primary.provider}. The discounted average is <b>${num(primary.pvMean)} ${m.ccy}</b> per share.</p>
+      <p>${primary.assumed ? 'We assume a 12-month horizon for comparison. The individual reports and their dates are unavailable.' : 'The first source reports 12-month targets. We assume the same horizon for the second source.'} We divide each target by one plus the starting cost of equity (${pct(m.equityCost)}). This calculation excludes dividends. It checks the size of the difference and has no effect on the DCF.</p>
+      ${table([m.ccy + ' per share', 'Low', 'Mean', 'High'], rows.flatMap(comparison), (i, j) => i === 1 && j === 2)}
+      <p class="muted">Snapshot dates · ${rows.map(source).join(' · ')}. These sources can include the same analysts. Estimates can predate collection or change after the close. A target range has no stated probability.</p>
+      ${multiples ? `<h3>How much is the market paying for earnings?</h3>
+        <p>At estimated forward earnings of NOK ${num(multiples.eps)} per share, the close represents ${num(m.price / multiples.eps)}× earnings. Our DCF implies <b>${num(multiples.model)}×</b> and the discounted analyst average implies <b>${num(multiples.comparison)}×</b>. The median across ${Object.keys(multiples.ratios).length} European peers was ${num(multiples.median)}×.</p>
+        <p class="muted"><a href="${multiples.url}">Peer group and earnings estimate</a> · ${date(multiples.collected)}. Different growth, product mix, financial years and earnings adjustments can justify different multiples. The provider leaves the earnings period unspecified.</p>` : ''}
+    </details>`
+  }
+
+  function transitionPanel(m, mid, checks) {
+    const test = checks.transition
+    if (!test || mid.enterprise <= 0 || mid.equity <= 0) return ''
+    const year = m.forecastYears + 1
+    const constant = m.rate === m.finalRate
+    const header = ['Sales path', 'Year ' + year + ' growth', 'Base WACC path']
+    const rows = [
+      ['Base case', pct(test.next), quote(mid.px)],
+      ['No history cap', pct(test.relaxedNext), quote(test.relaxedPx)]
+    ]
+    if (!constant) {
+      header.push('Fixed WACC')
+      rows[0].push(quote(checks.persistentRiskPx))
+      rows[1].push(quote(test.combinedPx))
+    }
+    return `<details id="transition-test">
+      <summary>Growth after year ${year - 1}${constant ? '' : ' and the cost of capital'}</summary>
+      <p>Sales growth falls from ${pct(test.previous)} to ${pct(test.next)} in year ${year}. We use past ${m.history?.salesCagr == null ? 'industry' : 'company'} growth to limit the starting point of the slowdown. Removing that limit gives ${pct(test.relaxedNext)} in year ${year}.</p>
+      ${table(header, rows, (i, j) => i === 0 && j === 2)}
+      <p class="muted">Values per share in ${m.ccy}. Both paths fund expansion and end at ${pct(m.stableGrowth)} growth. The sector and return on new investment still limit growth to ${pct(m.capacityLimit)} during the transition. ${constant ? 'WACC stays at ' + pct(m.rate) + '.' : 'The base cost of capital moves from ' + pct(m.rate) + ' to ' + pct(m.finalRate) + '. The final column holds the starting rate fixed indefinitely.'}</p>
+    </details>`
+  }
+
   function overview(inputs, { mid, bear, bull, implied, checks }) {
     const { ticker, ccy, price, years, margin, rate, initialGrowth, exitMargin, sector, history, sales, industry } = inputs
     const third = mid.rows[2]
@@ -144,6 +191,8 @@
             <p class="muted">These reverse DCF tests change one assumption at a time. The price never sets the base case.</p>
           </div>
         </div>
+        ${analystPanel(inputs, mid, checks.targets)}
+        ${transitionPanel(inputs, mid, checks)}
         ${growthPanel(inputs, { mid, checks })}
         ${cashTest(checks)}
         ${mixReview(inputs, checks.mix)}
@@ -385,8 +434,8 @@
     const { external } = check
     const { orders } = m.notes
     const cover = orders.scheduledNext / mid.rows[0].sales
-    const target = external.target
     const margin = external.annual[1].ebit / external.annual[1].sales
+    const betaSources = ['Thesis · Oslo', '60 months · Europe', 'Regional industry']
     return `<section>
       <h2>From orders to revenue</h2>
       <p>The September order book covers <b>${pct(cover)}</b> of the NOK ${num(mid.rows[0].sales / 1000)}bn estimated for 2027. That would mean ${pct(mid.rows[0].sales / m.orderPlan.currentYear - 1)} growth from our 2026 estimate of NOK ${num(m.orderPlan.currentYear / 1000)}bn. The IFRS schedule excludes Maritime and the proportionate share of joint ventures.</p>
@@ -414,23 +463,28 @@
         ['10% below the 2029 and 2033 sales ambitions', quote(check.slower)],
         ['20% higher initial investment budget', quote(check.funding)],
         ...check.byYear.map(r => ['External sales and EBIT for ' + r.year + ' only', quote(r.px)]),
-        ['External sales and EBIT for both years', quote(check.externalPx)],
-        ['Also maintain the 2028 margin of ' + pct(margin), quote(check.sustainedPx)],
         ['Base cash flows at the former group WACC of ' + pct(external.historicalWacc), quote(check.priorRatePx)]
       ], (i, j) => i === 0 && j === 1)}
-      <p class="muted">The delay moves sales and related investment by one year. It assumes full catch-up and no extra costs. Lower milestones imply a lasting loss of sales. The external case returns to the original forecast in 2029 unless the higher margin is maintained.</p>
+      <p class="muted">The delay moves sales and related investment by one year. It assumes full catch-up and no extra costs. Lower milestones imply a lasting loss of sales. The final row applies the <a href="projects/kongsberg-thesis/Kongsberg%20Gruppen.xlsx">thesis workbook</a> rate from before the Maritime separation and share split.</p>
+      <h3>How long does the higher margin last?</h3>
+      <p>All three cases use the <a href="https://www.marketscreener.com/quote/stock/KONGSBERG-GRUPPEN-ASA-1413189/finances/">external sales and EBIT estimates</a> for 2027 and 2028. In the first case, a return to the base margin in 2029 causes EBIT to fall from NOK ${num(external.annual[1].ebit)}m despite sales growth of ${pct(mid.rows[2].sales / external.annual[1].sales - 1)}. The other two cases test a slower decline and a lasting improvement.</p>
+      ${table(['Margin after 2028', '2029 margin', '2029 EBIT (NOK m)', 'NOK per share'], check.marginCases.map((r, i) =>
+        [['Base path from 2029', 'Gradual return by 2033', 'Hold at ' + pct(margin)][i], pct(r.margin), num(r.ebit), quote(r.px)]))}
+      <p class="muted">Sales from 2029, the investment rules and the ${pct(m.rate)} WACC are the same in each case. The gradual case moves in equal annual steps to the 2033 base margin, then follows the base path.</p>
       ${check.laterSales == null ? '' : `<p>At the base margins and discount rate, matching the close through growth after 2029 alone would take <b>${pct(check.laterGrowth)} a year</b> through 2033. That means IFRS sales of NOK ${num(check.laterSales / 1000)}bn versus NOK ${num(mid.rows[6].sales / 1000)}bn in the model.</p>`}
       ${check.sustainedRate == null ? '' : `<p>Even at a sustained ${pct(margin)} margin from 2028, the closing price would require a constant WACC of <b>${pct(check.sustainedRate)}</b>.</p>`}
-      <p>The final scenario uses the original discount rate from the <a href="projects/kongsberg-thesis/Kongsberg%20Gruppen.xlsx">thesis workbook</a> for the combined group before the Maritime separation and share split. The base case uses ${pct(m.rate)} for continuing operations.</p>
-      <details><summary>Why the discount rate differs from the thesis</summary>
+      <details><summary>How risk and margins work together</summary>
         <p>The thesis used a risk-free rate of ${pct(external.thesis.riskFree)}, a market premium of ${pct(external.thesis.premium)} and zero weight on net debt. That gave a WACC of ${pct(external.historicalWacc)} for the combined group.</p>
-        <p>The following comparison changes only the equity beta. It uses the current model's rates, country premium and industry debt weight for every row.</p>
+        <p>First, change only the equity beta. The current rates, country premium and industry debt weight apply to every row.</p>
         ${table(['Beta source', 'Beta', 'Initial WACC', 'Fade to industry', 'Constant WACC'], check.risk.map((r, i) =>
-          [['Thesis · Oslo', '60 months · Europe', 'Regional industry'][i], num(r.beta), pct(r.rate), quote(r.fadePx), quote(r.constantPx)]))}
+          [betaSources[i], num(r.beta), pct(r.rate), quote(r.fadePx), quote(r.constantPx)]))}
+        <p>Now use the external estimates through 2028 and maintain their ${pct(margin)} margin. The same three risk assumptions produce the following values.</p>
+        ${table(['Beta source', 'Initial WACC', 'Fade to industry', 'Constant WACC'], check.risk.map((r, i) =>
+          [betaSources[i], pct(r.rate), quote(r.heldFadePx), quote(r.heldConstantPx)]))}
         <p class="muted">Values are in NOK per share. In the first valuation column WACC moves towards the industry rate over years 8–14. In the second it stays fixed in perpetuity. The two historical samples include the combined business. The European market explained only ${pct(external.historicalR2)} of monthly excess return variation. <a href="research.html#capital">Regression details</a></p>
         ${check.impliedBeta == null ? '' : `<p>At the base cash flows the close implies an equity beta of ${num(check.impliedBeta)} held constant. This is a break-even test, separate from the estimated risk.</p>`}
       </details>
-      <p class="muted">The 11 December snapshot of ${target.count} analyst targets averaged NOK ${num(target.mean)} over ${target.months} months (${num(target.low)}–${num(target.high)}). These targets have a later horizon and do not enter the calculation. <a href="https://www.marketscreener.com/quote/stock/KONGSBERG-GRUPPEN-ASA-1413189/finances/">Operating estimates</a> · <a href="https://stockanalysis.com/quote/osl/KOG/forecast/">Analyst targets</a></p>
+      <p class="muted"><a href="#analyst-comparison">Analyst comparison</a> · <a href="https://stockanalysis.com/quote/osl/KOG/forecast/">Latest analyst targets</a></p>
     </section>`
   }
 

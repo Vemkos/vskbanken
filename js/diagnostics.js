@@ -1,5 +1,55 @@
 // Comparisons run after the base case. They never choose a price or set an input.
 const Diagnostics = (() => {
+  // A price target belongs to equity holders. The horizon is an explicit
+  // convention for the aggregates whose underlying notes are not dated.
+  function targets(m, mid, snapshot = analystSnapshot) {
+    const { ticker, ccy, equityCost } = m
+    const data = snapshot.quotes[ticker]
+    // The listing label is formatted in UTC. Parsing it as a local midnight
+    // would wrongly reject the same session in Oslo or New York.
+    if (!data || data.ccy !== ccy || snapshot.closeDate !== closeDate || m.date !== closeLabel ||
+        !(mid.enterprise > 0 && mid.equity > 0 && Number.isFinite(equityCost) && equityCost > 0)) return null
+    function compare(row, provider, source) {
+      if (!row) return null
+      const { low, mean, high, count, months = 12 } = row
+      if (![low, mean, high, months].every(v => Number.isFinite(v) && v > 0) ||
+          !(low <= mean && mean <= high && Number.isInteger(count) && count > 0)) return null
+      const factor = (1 + equityCost) ** (months / 12)
+      return {
+        provider, source, count, months, assumed: row.months == null, low, mean, high,
+        pvLow: low / factor, pvMean: mean / factor, pvHigh: high / factor,
+        position: mid.px < low / factor ? 'Below' : mid.px > high / factor ? 'Above' : 'Inside'
+      }
+    }
+    const archive = compare(data, 'Yahoo Finance', snapshot[ccy])
+    if (!archive) return null
+    const reported = externalChecks[ticker]?.target
+    const primary = reported ? compare(reported, 'S&P Global via Stock Analysis', reported) : archive
+    if (!primary) return null
+    const second = reported ? archive : compare(data.nasdaq, 'Nasdaq', snapshot.nasdaq)
+    const peers = ticker === 'KOG' ? snapshot.peers : null
+    const multiples = peers && {
+      ...peers, median: Financials.median(Object.values(peers.ratios)),
+      model: mid.px / peers.eps, comparison: primary.pvMean / peers.eps
+    }
+    return { primary, second, multiples }
+  }
+
+  // Relax only the ceiling based on past sales. Retain the sector ceiling,
+  // incremental return constraint, reinvestment and the original terminal growth.
+  function transition(m, mid, project) {
+    const last = mid.rows[m.forecastYears - 1]
+    if (m.resetGrowth || last.salesGrowth <= m.bridgeLimit + 1e-10 ||
+        m.capacityLimit <= m.bridgeLimit) return null
+    const relaxed = { ...m, bridgeLimit: m.capacityLimit }
+    const alt = project(relaxed, {}, true)
+    return {
+      previous: last.salesGrowth, next: mid.rows[m.forecastYears].salesGrowth,
+      relaxedNext: alt.rows[m.forecastYears].salesGrowth, relaxedPx: alt.px,
+      combinedPx: project({ ...relaxed, finalRate: m.rate }).px
+    }
+  }
+
   function equityCash(m, mid, solve) {
     const annual = m.filings?.annual
     if (annual?.length !== 5 || !annual.every(r => Number.isFinite(r.sales) && r.sales > 0 &&
@@ -112,23 +162,43 @@ const Diagnostics = (() => {
     const withEstimates = {
       ...m, salesPath: [...external.annual.map(row => row.sales), third], marginPath
     }
+    // The two-year substitution deliberately reverts in 2029. Also show the
+    // effects of a gradual return by the last milestone and a permanent margin.
+    const reset = project(withEstimates, {}, true)
+    const start = marginPath.length
+    const end = m.forecastYears
+    const finalMargin = mid.rows[end - 1].operatingMargin
+    const gradual = [...marginPath]
+    for (let year = start + 1; year <= end; year++) {
+      const weight = (year - start) / (end - start)
+      gradual.push(marginPath.at(-1) * (1 - weight) + finalMargin * weight)
+    }
+    const taper = project({ ...withEstimates, marginPath: gradual }, {}, true)
+    const hold = { ...withEstimates, marginYears: start, exitMargin: marginPath.at(-1) }
+    const sustained = project(hold, {}, true)
+    const beyond = path => {
+      const { sales, operatingMargin } = path.rows[start]
+      return { margin: operatingMargin, ebit: sales * operatingMargin, px: path.px }
+    }
     // Keep the operating cash flows fixed. The old equity betas already include
     // historical leverage, so inserting them here is only a sensitivity.
     const risk = [external.thesis.beta, m.beta, m.initialBeta].map(beta => {
       const ke = m.rf + beta * m.erp + (m.notes.countryPremium ?? 0)
       const rate = (1 - m.weight) * ke + m.weight * m.debtCost
       return { beta, rate, fadePx: project({ ...m, rate }).px,
-        constantPx: project({ ...m, rate, finalRate: rate }).px }
+        constantPx: project({ ...m, rate, finalRate: rate }).px,
+        heldFadePx: project({ ...hold, rate }).px,
+        heldConstantPx: project({ ...hold, rate, finalRate: rate }).px }
     })
     const impliedBeta = requiredRate == null ? null :
       ((requiredRate - m.weight * m.debtCost) / (1 - m.weight) - m.rf - (m.notes.countryPremium ?? 0)) / m.erp
-    const sustained = project({ ...withEstimates, marginYears: 2 }, { exitMargin: marginPath.at(-1) }, true)
     return {
-      ...check, external, byYear, risk, impliedBeta, externalPx: project(withEstimates).px,
+      ...check, external, byYear, risk, impliedBeta, externalPx: reset.px,
+      marginCases: [reset, taper, sustained].map(beyond),
       sustainedPx: sustained.px, sustainedRate: impliedRate(marketEV, sustained),
       priorRatePx: project({ ...m, rate: external.historicalWacc, finalRate: external.historicalWacc }).px
     }
   }
 
-  return { equityCash, orders, quarters, salesMix }
+  return { equityCash, orders, quarters, salesMix, targets, transition }
 })()

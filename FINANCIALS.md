@@ -94,6 +94,28 @@ python3 scripts/market-check.py > /tmp/vsk-market.js
 cmp /tmp/vsk-market.js js/data/market.js
 ```
 
+## Analyst comparisons
+
+The [December comparison](reviews/2026-12-14-comparisons.md) and [export](reviews/2026-12-14-comparisons.csv) use [archived aggregates](js/data/analysts.js). We calculate comparisons after the operating forecast. Individual broker models are unavailable. Do not infer their margins, discount rates, sample weights or publication dates from a price target.
+
+- US listings require an eligible USD issuer in the [Yahoo Finance archive](https://github.com/rogergmg/stock-upside-weekly/blob/5c9d633ab5e976c547481606a71d383110d24448/data/aggregate/2026-12-11.json) with the same ticker, session and close to the cent. The second range comes from [Nasdaq observations](https://github.com/jhyunkn/market-analysis/blob/ae73a3206a68a5a0b8989bc56883fcd5692b5258/config/analyst_targets.json) dated 13 December. The two samples may overlap.
+- Oslo requires the exact `.OL` listing and NOK in the [2 December snapshot](https://github.com/keresell-coder/oslo-market-workspace/blob/dc6be0566d36bc72d6af3a381bf46d2e62848389/docs/data/consensus.json). For KOG the [11 December report](research.html#report) takes precedence. The older range remains visible. All ten [peer multiples](https://github.com/keresell-coder/oslo-market-workspace/blob/dc6be0566d36bc72d6af3a381bf46d2e62848389/docs/data/benchmarks/KOG.OL.json) use the provider's forward P/E, excluding KOG. This avoids dividing pence by pounds for BAE Systems. The forward earnings periods are unspecified.
+- The column `horizon` distinguishes a reported term from an assumed one. `pv_mean` equals `mean / (1 + initial equity cost)^(months / 12)` with no dividends. The low and high use the same formula. `position` compares the operating DCF per share with this range. Different collection and publication dates limit comparability.
+- The transition test removes the historical growth limit only where it binds. The sector limit and the return on new investment still constrain growth. Funding responds to the new sales path. The combined case also holds the initial WACC fixed. All cases keep stable growth unchanged. The first three sales years and subsequent explicit milestones are preserved. KOG also has a separate margin test returning linearly from the external 2028 margin to the base 2033 margin.
+
+The [beta check](reviews/2026-12-14-beta.csv) compares 156 weekly S&P 500 return pairs ending 2 January with 47 later weekly returns from the 9 January to 4 December 2026 closes. The industry proxy uses the [January averages](https://github.com/Manan-S26/Valuation-Agent/blob/8a532322254d847fb9b5fe678d418ade75f5dd04/data/damodaran/risk_discount_rate/betas.xls) of unlevered cash-adjusted betas, relevered with industry D/E and a uniform 21% statutory tax rate. The raw industry column is the published equity beta. The separate KOG row uses 50 daily KOG and OSEBX return pairs from the [Oslo archive](https://github.com/junaidhaji-coder/tdn-julekuler/blob/2d27a239a6a0786709356ff31a617278fe1ce661/data/market.json). The regression and standard error convention match the price check above.
+
+Rebuild the comparisons with Node.js. The optional archive downloads require Python 3.11+ and network access. Only the beta script needs DuckDB and xlrd.
+
+```sh
+python3 scripts/analyst-check.py > /tmp/vsk-analysts.js
+cmp /tmp/vsk-analysts.js js/data/analysts.js
+python3 -B scripts/beta-check.py > /tmp/vsk-beta.csv
+cmp /tmp/vsk-beta.csv reviews/2026-12-14-beta.csv
+node scripts/comparison-report.js > /tmp/vsk-comparisons.csv
+cmp /tmp/vsk-comparisons.csv reviews/2026-12-14-comparisons.csv
+```
+
 ## Calculation
 
 [Financial checks](js/financials.js) precede [assumptions, projection and diagnostics](js/dcf.js). The site and review script load the same [sector files](js/models/).

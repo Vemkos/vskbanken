@@ -3,7 +3,10 @@
 const externalChecks = {
   KOG: {
     annual: [{ year: 2027, sales: 67291, ebit: 11759 }, { year: 2028, sales: 88361, ebit: 16243 }],
-    target: { months: 12, count: 11, mean: 414.45, low: 320, high: 554 },
+    target: {
+      months: 12, count: 11, mean: 414.45, low: 320, high: 554, collected: '2026-12-11',
+      url: 'research.html#report'
+    },
     // WACC sheet O10–O14 and O19. Historical combined group with zero net debt weight.
     thesis: { beta: .60604061999038095, riskFree: .03859, premium: .045356 },
     historicalWacc: .06607757836028372,
