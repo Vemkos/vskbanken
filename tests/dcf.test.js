@@ -28,6 +28,8 @@ test('forecast, terminal value and equity reconcile across the entire directory'
     let discount = 1
     let forecast = 0
     for (const row of result.rows) {
+      const elapsed = Math.max(0, row.year - model.forecastYears) / model.sector.fadeYears
+      close(row.rate, model.rate * (1 - elapsed) + model.finalRate * elapsed)
       discount *= 1 + row.rate
       close(row.nopat, row.sales * row.operatingMargin * (1 - row.taxRate))
       assert.ok(row.investment >= 0)
@@ -107,17 +109,28 @@ test('commodity, shipping and semiconductor rules preserve distinct economics', 
 test('the quote has no effect on financing, operating value or reinvestment, even with debt', () => {
   for (const t of Object.keys(listings)) {
     const m = inputs(t)
-    const revised = DCF.assumptions(t, { ...listings, [t]: { ...listings[t], price: m.price * 12 } })
+    const revised = DCF.assumptions(t, { ...listings, [t]: {
+      ...listings[t], price: m.price * 12, market: { ...m.market, close: m.price * 12 }
+    } })
     close(revised.rate, m.rate)
+    close(revised.finalRate, m.finalRate)
+    close(revised.stableReturn, m.stableReturn)
     close(DCF.project(revised).equity, DCF.project(m).equity)
     const { assetBeta, de } = m.industry
     const market = marketInputs[m.ccy]
     const shield = Math.min(m.initialTax, market.tax)
     const equityBeta = assetBeta * (1 + (1 - shield) * de)
-    const equityCost = market.riskFree + equityBeta * market.premium + (m.notes.countryPremium ?? 0)
+    const initial = m.ccy === 'USD'
+      ? [equityBeta, m.market.monthly[0], m.market.weekly[0]].sort((a, b) => a - b)[1]
+      : equityBeta
+    const cost = beta => market.riskFree + beta * market.premium + (m.notes.countryPremium ?? 0)
     const debtCost = (market.riskFree + (m.notes.spread ?? .02)) * (1 - shield)
-    close(m.initialBeta, equityBeta)
-    close(m.rate, (equityCost + de * debtCost) / (1 + de))
+    close(m.finalBeta, equityBeta)
+    close(m.initialBeta, initial)
+    close(m.equityCost, cost(initial))
+    close(m.finalEquityCost, cost(equityBeta))
+    close(m.rate, (cost(initial) + de * debtCost) / (1 + de))
+    close(m.finalRate, (cost(equityBeta) + de * debtCost) / (1 + de))
   }
   const company = { ...listings.GENO, price: 1e6 }
   assert.equal(DCF.evaluate(DCF.assumptions('GENO', { ...listings, GENO: company })).implied, null)
@@ -263,7 +276,7 @@ test('finite production stops funding expansion in its final year and omits the 
   const retail = inputs('WMT')
   const result = DCF.evaluate(retail)
   const end = result.mid.rows.at(-1)
-  const pv = result.mid.forecastPV - end.pv + end.nopat * (1 + 1 / retail.rate) / result.mid.discountFactor
+  const pv = result.mid.forecastPV - end.pv + end.nopat * (1 + 1 / retail.finalRate) / result.mid.discountFactor
   close(result.checks.neutralPx, (pv + retail.cash - retail.debt) / retail.shares)
 })
 
@@ -366,6 +379,13 @@ test('all model cases are finite, and reverse diagnostics independently reprice 
     }
     close(checks.conversion.model / checks.conversion.required, mid.enterprise / checks.marketEV)
     close(checks.sensitivity[1][1], mid.px)
+    const uniformRisk = wacc => {
+      const pv = mid.rows.reduce((sum, r) => sum + r.cashFlow / (1 + wacc) ** r.year, 0)
+      const tv = mid.rows.at(-1).cashFlow * (1 + m.stableGrowth) / (wacc - m.stableGrowth) / (1 + wacc) ** m.years
+      return Math.max(0, (pv + tv + m.cash - m.debt + m.notes.otherAssets) / m.shares)
+    }
+    close(checks.industryRiskPx, uniformRisk(m.finalRate))
+    close(checks.persistentRiskPx, uniformRisk(m.rate))
     for (const row of checks.sensitivity) assert.ok(row.every(Number.isFinite))
     for (const r of checks.stress) assert.ok(Number.isFinite(r.low) && Number.isFinite(r.high))
     const investment = checks.stress.find(r => r.name === 'Initial investment')

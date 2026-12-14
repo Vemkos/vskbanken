@@ -125,13 +125,21 @@ const DCF = (() => {
     const cyclical = sector.cyclical ?? false
     const finalTax = cyclical ? initialTax : Math.max(initialTax, domestic)
     const shield = Math.min(initialTax, domestic)
-    // Relever a cash-adjusted industry asset beta once. Use target industry
-    // financing throughout so the quote cannot move the operating valuation.
+    // Only the industry beta needs relevering. Stock return slopes are already
+    // equity betas. An outlier at one frequency cannot set the starting risk.
     const weight = industry.de / (1 + industry.de)
-    const initialBeta = industry.assetBeta * (1 + (1 - shield) * industry.de)
-    const equityCost = rf + initialBeta * erp + (notes.countryPremium ?? 0)
+    const finalBeta = industry.assetBeta * (1 + (1 - shield) * industry.de)
+    const market = company.market
+    const hasReturns = [market?.monthly?.[0], market?.weekly?.[0]].every(Number.isFinite)
+    const initialBeta = hasReturns
+      ? Financials.median([finalBeta, market.monthly[0], market.weekly[0]]) : finalBeta
+    const cost = b => rf + b * erp + (notes.countryPremium ?? 0)
+    const equityCost = cost(initialBeta)
+    const finalEquityCost = cost(finalBeta)
     const debtCost = (rf + (notes.spread ?? .02)) * (1 - shield)
-    const rate = equityCost * (1 - weight) + debtCost * weight
+    const wacc = ke => ke * (1 - weight) + debtCost * weight
+    const rate = wacc(equityCost)
+    const finalRate = wacc(finalEquityCost)
 
     const { funding, capitalPerSale } = capitalBudget(sector, industry, company, operating, initialTax)
     const initialReturn = margin * (1 - initialTax) / capitalPerSale
@@ -144,11 +152,12 @@ const DCF = (() => {
     const cycleFactor = Math.min(1, (rf + industry.assetBeta * erp) / (roc * salesFactor))
     const peerReturns = sector.tickers.map(t => listings[t]?.roc).filter(v => v > 0)
     const policy = sector.outlook({
-      margin, industry, history, roc, initialGrowth, rate, cycleFactor, medianReturn: Financials.median(peerReturns)
+      margin, industry, history, roc, initialGrowth, rate: finalRate, cycleFactor,
+      medianReturn: Financials.median(peerReturns), sales, notes
     })
     const exitMargin = notes.normalMargin ?? policy.exitMargin
     const stableReturn = notes.sectorReturn ?? policy.stableReturn ??
-      Math.max(rate, Math.min(industry.roc, initialReturn, sector.returnCap ?? .12))
+      Math.max(finalRate, Math.min(industry.roc, initialReturn, sector.returnCap ?? .12))
     // Limit the post-forecast transition only. Preserve the actual 3Y outlook,
     // including large expected declines in freight and service revenue.
     const bridgeLimit = Math.max(stableGrowth,
@@ -158,7 +167,8 @@ const DCF = (() => {
     return {
       ...company, ...balance, notes, ticker, sector, industry, sales, ebit, history,
       snapshotSales: company.sales, snapshotEbit: company.ebit,
-      rf, erp, weight, shield, initialBeta, finalBeta: initialBeta, equityCost, debtCost, rate, finalRate: rate,
+      rf, erp, weight, shield, hasReturns, initialBeta, finalBeta, equityCost, finalEquityCost, debtCost, rate, finalRate,
+      orderPlan: policy.orderPlan, salesPath: policy.salesPath, netCapexRates: policy.netCapexRates,
       initialTax, finalTax, years, initialGrowth, stableGrowth, initialReturn, margin, outlook, forecastYears,
       cyclical, incomeBased: funding === 'earnings', capitalPerSale, funding, bridgeLimit, growthBand, marginBand,
       exitMargin, stableReturn, marginYears: policy.marginYears ?? years, peerReturn: policy.peerReturn,
@@ -183,11 +193,26 @@ const DCF = (() => {
         outlook.some(value => !Number.isFinite(value) || value + growthShift <= -1)) {
       throw new RangeError('Unsupported growth, margin or reinvestment assumptions')
     }
+    if (![inputs.rate, inputs.finalRate].every(r => Number.isFinite(r) && r + rateShift > 0) ||
+        inputs.finalRate + rateShift <= stableGrowth) {
+      throw new RangeError('Check initial WACC and terminal WACC relative to growth')
+    }
+    const { salesPath, marginPath, netCapexRates } = inputs
+    if ((salesPath && (salesPath.length !== 3 || !salesPath.every(v => Number.isFinite(v) && v > 0))) ||
+        (marginPath && (marginPath.length > forecastYears || !marginPath.every(v => Number.isFinite(v) && v >= 0 && v <= 1))) ||
+        (netCapexRates && (netCapexRates.length > forecastYears || !netCapexRates.every(v => Number.isFinite(v) && v >= 0)))) {
+      throw new RangeError('Unsupported explicit sales, margin or investment path')
+    }
     const fadeAt = year => clamp((year - forecastYears) / (years - forecastYears), 0, 1)
     const lastForecast = (outlook.at(-1) ?? inputs.initialGrowth) + growthShift
     const bridgeGrowth = inputs.resetGrowth ? stableGrowth : clamp(lastForecast, 0, inputs.bridgeLimit)
     function growthAt(year) {
-      if (year <= 3) return growth
+      if (year <= 3) {
+        if (!salesPath) return growth
+        const prior = year === 1 ? inputs.sales : salesPath[year - 2]
+        const factor = salesPath[year - 1] / prior
+        return factor * (1 + growth) / (1 + inputs.initialGrowth) - 1
+      }
       if (year <= forecastYears) return outlook[year - 4] + growthShift
       return blend(bridgeGrowth, stableGrowth, fadeAt(year))
     }
@@ -201,13 +226,17 @@ const DCF = (() => {
       const fade = fadeAt(year)
       const salesGrowth = growthAt(year)
       sales *= 1 + salesGrowth
-      const operatingMargin = blend(margin, exitMargin, Math.min(1, year / marginYears))
+      const operatingMargin = marginPath?.[year - 1] ??
+        blend(margin, exitMargin, Math.min(1, year / marginYears))
       const taxRate = blend(initialTax, finalTax, year / years)
       const afterTaxMargin = operatingMargin * (1 - taxRate)
       const nopat = sales * afterTaxMargin
       const nextGrowth = Math.max(0, growthAt(year + 1))
       let investment
-      if (incomeBased) {
+      const netCapex = netCapexRates?.[year - 1]
+      if (netCapex != null) {
+        investment = sales * netCapex * (1 + extraInvestment)
+      } else if (incomeBased) {
         const roic = blend(initialReturn, stableReturn, fade)
         investment = nopat * nextGrowth / roic * (1 + extraInvestment * (1 - fade))
       } else {
@@ -246,9 +275,11 @@ const DCF = (() => {
     const nopat = sales * margin * (1 - initialTax)
     const marketEV = shares * price - netAssets
     const perShare = enterprise => Math.max(0, (enterprise + netAssets) / shares)
-    const noGrowth = perShare(nopat / rate)
+    // Preserve the same annual discount rates, including the transition.
+    const noGrowth = perShare(mid.rows.reduceRight((value, row) =>
+      (nopat + value) / (1 + row.rate), nopat / finalRate))
     const firstInvestment = sales * Math.max(0, inputs.initialGrowth) * inputs.capitalPerSale
-    const unfundedPx = perShare(mid.enterprise - firstInvestment)
+    const unfundedPx = inputs.netCapexRates ? null : perShare(mid.enterprise - firstInvestment)
     const last = mid.rows.at(-1)
     // The present value of one unit of FCFF per unit of forecast revenue,
     // including the same growth and discounting as the terminal cash flows.
@@ -271,6 +302,9 @@ const DCF = (() => {
     const neutralPx = perShare(runoff + last.nopat / finalRate / mid.discountFactor)
     const requiredRate = impliedRate(marketEV, mid)
     const growthTest = salesSensitivity(inputs)
+    const cashCheck = Diagnostics.equityCash(inputs, mid, solve)
+    const orderCheck = Diagnostics.orders(inputs, project, impliedRate, marketEV, solve)
+    const quarters = Diagnostics.quarters(inputs)
     const annual = inputs.esef?.annual
     // Profit attributable to the parent has already borne interest and minorities.
     // Only compare in the listing currency and over a complete comparable series.
@@ -285,6 +319,8 @@ const DCF = (() => {
       ? project(inputs, { exitMargin: recentMargin }).px : null
     const benchmarkPx = inputs.outlook.length ? null
       : project(inputs, { growth: inputs.industry.growth - inputs.initialGrowth }).px
+    const industryRiskPx = project({ ...inputs, rate: finalRate }).px
+    const persistentRiskPx = project({ ...inputs, finalRate: rate }).px
     // Finite-life alternatives for producers. No salvage value or closure cost.
     const life = inputs.sector.continuationYears?.map(extraYears => {
       const remaining = ((1 + mid.stableGrowth) / (1 + finalRate)) ** extraYears
@@ -301,7 +337,8 @@ const DCF = (() => {
       { name: 'WACC', low: { rate: -.01 }, high: { rate: .01 } }
     ].map(({ name, low, high }) => ({ name, low: project(inputs, low).px, high: project(inputs, high).px }))
     return { marketEV, nopat, noGrowth, neutralPx, noTerminal, sensitivity, stress,
-      requiredRate, growthTest, benchmarkPx, historicalPx, recentPx, ownerEarnings, ownerPx, conversion, unfundedPx, life }
+      requiredRate, growthTest, benchmarkPx, historicalPx, recentPx, ownerEarnings, ownerPx, conversion,
+      industryRiskPx, persistentRiskPx, unfundedPx, life, cashCheck, orderCheck, quarters }
   }
 
   function evaluate(inputs) {

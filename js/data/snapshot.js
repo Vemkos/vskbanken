@@ -88,6 +88,13 @@ const snapshot = {
     (100000 * (29670 / 30951) / 39263) ** (1 / 3) - 1, {
       otherAssets: 5235 - 1188, capitalPerSale: 1309 / 7701, sectorReturn: .13720753, spread: .0136, countryPremium: .00405544,
       outlook: Array(4).fill((150 / 100) ** .25 - 1), normalMargin: .16210705,
+      // Q3 note 5. Keep comparable IFRS orders separate from the headline including JVs.
+      orders: {
+        lastQ4: 31562 - 21969, priorScheduledQ4: 8266, nineMonths: 29670,
+        lastSeptemberForCurrentYear: 26633, scheduledQ4: 11488, scheduledNext: 51299,
+        scheduledLater: 107002, total: 169788, includingJVs: 174243,
+        capexRate: (1918 + 256) / 29670, depreciationRate: (174 + 110) / 10842
+      },
       source: 'research.html#report',
       basis: 'Continuing operations. The 2029 and 2033 sales ambitions of NOK 100bn and 150bn are scaled to IFRS at 29,670 / 30,951. Years 4–7 assume 10.67% annual growth. The exit margin uses the nine-month segment mix adjustment. Initial ROIC uses NOK 1,309m of net investment per NOK 7,701m of sales growth. Other assets include associates less minorities.'
     }],
@@ -99,9 +106,14 @@ const snapshot = {
     }]
 }
 
+const closeLabel = new Intl.DateTimeFormat('en-US', {
+  month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC'
+}).format(new Date(closeDate))
 const listings = Object.fromEntries(Object.entries(snapshot).map(([ticker, values]) => {
   const [name, ccy, date, price, shares, sales, ebit, cash, debt, beta, tax, roc, growth, notes = {}] = values
   const filings = filingHistory[ticker]
   const esef = esefHistory[ticker]
-  return [ticker, { name, ccy, date, price, shares, sales, ebit, cash, debt, beta, tax, roc, growth, notes, filings, esef }]
+  const market = date === closeLabel ? marketEvidence[ticker] : undefined
+  const interims = osloInterims[ticker]
+  return [ticker, { name, ccy, date, price, shares, sales, ebit, cash, debt, beta, tax, roc, growth, notes, filings, esef, market, interims }]
 }))

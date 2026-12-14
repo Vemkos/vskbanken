@@ -1,5 +1,16 @@
 // Qualitative checks only. This file never sets a price or changes a projection.
+// Existing research sources and thesis assumptions for comparison only.
+const externalChecks = {
+  KOG: {
+    annual: [{ year: 2027, sales: 67291, ebit: 11759 }, { year: 2028, sales: 88361, ebit: 16243 }],
+    target: { months: 12, count: 11, mean: 414.45, low: 320, high: 554 },
+    historicalWacc: .06607757836028372 // WACC!O19, combined group as of 2024
+  }
+}
+
 const reviewFocus = {
+  KOG: 'Check delivery dates, advances and the cost of new capacity. The starting accounts exclude Maritime. A growing order book improves visibility but says little about free cash per contract.',
+  KMAR: 'Check aftermarket margins, the cost of the Berg Propulsion acquisition and whether cash is available to shareholders. The September balance sheet predates completion on 1 October.',
   AAPL: 'Separate device replacement cycles from recurring services. Check whether the services mix can support both growth and a higher margin after platform costs. Buybacks reduce the share count without raising operating income.',
   AKVA: 'Check how fast large equipment orders convert to revenue and cash. Compare customer advances with the inventory and installation work required before delivery.',
   AMD: 'The historical margin includes acquisition-related charges. Compare the cash cost of developing new products with amortisation, and check the mix of data centre and client sales.',

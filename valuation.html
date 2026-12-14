@@ -72,14 +72,14 @@ article:first-child,.dark{background:rgba(16,62,52,.96)}
 }
 #answer .scroll{min-width:0}
 #answer .grid{gap:16px 32px}
-#answer .review h3{font-size:17px;letter-spacing:-.025em}
+#answer h3{font-size:17px;letter-spacing:-.025em}
 #answer .warning{margin-top:12px;padding:10px 14px;border-left:3px solid #bb7a3e;background:#fbf3e7;color:#744125;border-radius:0 8px 8px 0;font-size:14px}
 #answer .watch{border-top:1px solid #103e3426;margin-top:18px;padding-top:14px}
 #answer td.active{background:#d8ede3}
 #answer details[open]>summary{margin-bottom:10px}
 #answer details>summary{color:#115747;width:fit-content}
 #answer details>summary:hover{text-decoration:underline;text-underline-offset:4px}
-#answer .scroll+p{margin-top:0}
+#answer .scroll+p{margin-top:0}#answer p+h3,#answer details+h3{margin-top:18px}
 #answer #matrix table{margin-bottom:16px}
 #answer #matrix td,#answer #matrix th{padding:9px 5px;font-size:14px}
 #growth-test .grid{align-items:center}
@@ -140,7 +140,8 @@ article:first-child,.dark{background:rgba(16,62,52,.96)}
       <li>Industry data, US Treasury yield and implied equity risk premium · <a href="https://pages.stern.nyu.edu/~adamodar/">Aswath Damodaran, NYU Stern</a></li>
       <li>Norwegian 10-year government bond yield · <a href="https://uk.investing.com/rates-bonds/norway-10-year-bond-yield-historical-data">Investing.com</a></li>
       <li><a href="https://github.com/Vemkos/vskbanken/blob/main/FINANCIALS.md">Model assumptions, company reports and data sources</a>. Figures are dated snapshots and may differ from live market data.</li>
-      <li><a href="https://github.com/Vemkos/vskbanken/blob/main/reviews/2026-12-13.md">Review of large valuation gaps</a> · <a href="reviews/2026-12-13.csv" download>Download the 77-company comparison (CSV)</a></li>
+      <li><a href="https://github.com/Vemkos/vskbanken/blob/main/FINANCIALS.md#closing-prices-and-market-risk">Closing price checks, betas and quarterly sources</a></li>
+      <li><a href="https://github.com/Vemkos/vskbanken/blob/main/reviews/2026-12-13-recheck.md">Review of Kongsberg, Apple and large valuation gaps</a> · <a href="reviews/2026-12-13-recheck.csv" download>Download the 77-company comparison (CSV)</a></li>
     </ul>
   </details>
 </div>
@@ -155,6 +156,7 @@ article:first-child,.dark{background:rgba(16,62,52,.96)}
 
 <script src="js/data/filings.js"></script>
 <script src="js/data/esef.js"></script>
+<script src="js/data/market.js"></script>
 <script src="js/data/snapshot.js"></script>
 <script src="js/data/industries.js"></script>
 <script src="js/financials.js"></script>
@@ -174,5 +176,6 @@ article:first-child,.dark{background:rgba(16,62,52,.96)}
 <script src="js/models/consumer.js"></script>
 <script src="js/models/retail.js"></script>
 <script src="js/data/review.js"></script>
+<script src="js/diagnostics.js"></script>
 <script src="js/valuation.js"></script>
 </html>
