@@ -110,7 +110,9 @@ const DCF = (() => {
     const company = listings[ticker]
     const { ccy, price, shares, cash, debt, beta, tax, roc, growth } = company
     const balance = Financials.balanceSheet(company)
-    const notes = { ...company.notes, otherAssets: (company.notes.otherAssets ?? 0) - balance.otherClaims }
+    const distribution = Financials.distribution(company, ticker)
+    const otherAssets = (company.notes.otherAssets ?? 0) - balance.otherClaims + (distribution?.value ?? 0)
+    const notes = { ...company.notes, otherAssets }
     const operating = Financials.operatingInputs(company)
     const { sales, ebit, history, margin } = operating
     if (![price, shares, sales, ebit, roc].every(v => Number.isFinite(v) && v > 0) ||
@@ -151,8 +153,9 @@ const DCF = (() => {
     const salesFactor = (1 + Math.min(0, initialGrowth)) ** 3
     const cycleFactor = Math.min(1, (rf + industry.assetBeta * erp) / (roc * salesFactor))
     const peerReturns = sector.tickers.map(t => listings[t]?.roc).filter(v => v > 0)
+    const guidance = Financials.yearAhead(company, projectEvidence[ticker])
     const policy = sector.outlook({
-      margin, industry, history, roc, initialGrowth, rate: finalRate, cycleFactor,
+      margin, industry, history, roc, initialGrowth, rate: finalRate, cycleFactor, guidance,
       medianReturn: Financials.median(peerReturns), sales, notes
     })
     const exitMargin = notes.normalMargin ?? policy.exitMargin
@@ -165,10 +168,10 @@ const DCF = (() => {
     const growthBand = Math.max(.03, history?.growthDeviation ?? 0)
     const marginBand = Math.max(exitMargin * .15, history?.marginDeviation ?? 0)
     return {
-      ...company, ...balance, notes, ticker, sector, industry, sales, ebit, history,
+      ...company, ...balance, notes, distribution, ticker, sector, industry, sales, ebit, history,
       snapshotSales: company.sales, snapshotEbit: company.ebit,
       rf, erp, weight, shield, hasReturns, initialBeta, finalBeta, equityCost, finalEquityCost, debtCost, rate, finalRate,
-      orderPlan: policy.orderPlan, salesPath: policy.salesPath, netCapexRates: policy.netCapexRates,
+      orderPlan: policy.orderPlan, guidance, salesPath: policy.salesPath, netCapexRates: policy.netCapexRates,
       initialTax, finalTax, years, initialGrowth, stableGrowth, initialReturn, margin, outlook, forecastYears,
       cyclical, incomeBased: funding === 'earnings', capitalPerSale, funding, bridgeLimit, capacityLimit, growthBand, marginBand,
       exitMargin, stableReturn, marginYears: policy.marginYears ?? years, peerReturn: policy.peerReturn,
@@ -177,11 +180,12 @@ const DCF = (() => {
   }
 
   function project(inputs, shocks = {}, includeRows = false) {
-    const { years, marginYears, initialTax, finalTax, margin, stableReturn, notes,
+    const { years, marginYears, initialTax, finalTax, margin, notes,
       forecastYears, outlook, incomeBased } = inputs
     const growthShift = shocks.growth ?? 0
     const growth = inputs.initialGrowth + growthShift
     const stableGrowth = inputs.stableGrowth + (shocks.stableGrowth ?? 0)
+    const stableReturn = inputs.stableReturn + (shocks.stableReturn ?? 0)
     const initialReturn = inputs.initialReturn + (shocks.roic ?? 0)
     const exitMargin = shocks.exitMargin ?? inputs.exitMargin
     const rateShift = shocks.rate ?? 0
@@ -255,7 +259,7 @@ const DCF = (() => {
     const equity = enterprise + inputs.cash - inputs.debt + (notes.otherAssets ?? 0)
     if (!Number.isFinite(equity)) throw new RangeError('Non-finite equity value')
     const px = Math.max(0, equity / inputs.shares)
-    return { px, rows, forecastPV, terminal, enterprise, equity, exitMargin, stableGrowth, discountFactor }
+    return { px, rows, forecastPV, terminal, enterprise, equity, exitMargin, stableGrowth, stableReturn, discountFactor }
   }
 
   function scenario(inputs, demand, profitability, discount, investment, growth) {
@@ -308,6 +312,15 @@ const DCF = (() => {
     const mix = Diagnostics.salesMix(inputs, project)
     const targets = Diagnostics.targets(inputs, mid)
     const transition = Diagnostics.transition(inputs, mid, project)
+    const maturity = Diagnostics.maturity(inputs, mid)
+    const fiscalBasis = Diagnostics.fiscalBasis(inputs, mid, project)
+    const fleet = inputs.sector.fleetCheck?.(inputs, mid)
+    const contracts = OrderChecks.contracts(inputs, mid)
+    const guidance = OrderChecks.guidance(inputs, mid, project)
+    const notices = OrderChecks.notices(inputs)
+    const pipeline = OrderChecks.pipeline(inputs, mid, project)
+    const investments = Diagnostics.investments(inputs, mid)
+    const drivers = Diagnostics.drivers(inputs, mid, project)
     const annual = inputs.esef?.annual
     // Profit attributable to the parent has already borne interest and minorities.
     // Only compare in the listing currency and over a complete comparable series.
@@ -341,15 +354,20 @@ const DCF = (() => {
     ].map(({ name, low, high }) => ({ name, low: project(inputs, low).px, high: project(inputs, high).px }))
     return { marketEV, nopat, noGrowth, neutralPx, noTerminal, sensitivity, stress,
       requiredRate, growthTest, benchmarkPx, historicalPx, recentPx, ownerEarnings, ownerPx, conversion,
-      industryRiskPx, persistentRiskPx, unfundedPx, life, cashCheck, orderCheck, quarters, mix, targets, transition }
+      industryRiskPx, persistentRiskPx, unfundedPx, life, cashCheck, orderCheck, quarters, mix, targets, transition,
+      maturity, fiscalBasis, fleet, contracts, guidance, notices, pipeline, investments, drivers }
+  }
+
+  function analyze(inputs) {
+    const mid = project(inputs, {}, true)
+    return { mid, checks: review(inputs, mid) }
   }
 
   function evaluate(inputs) {
-    const mid = project(inputs, {}, true)
+    const { mid, checks } = analyze(inputs)
     const bear = scenario(inputs, -1, -1, -1, -1, -1)
     const bull = scenario(inputs, 1, 1, 1, 1, 1)
     const implied = solve(0, 1, exitMargin => project(inputs, { exitMargin }).equity / inputs.shares - inputs.price)
-    const checks = review(inputs, mid)
     let seed = 20261211
     function draw() {
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
@@ -362,5 +380,5 @@ const DCF = (() => {
     return { mid, bear, bull, implied, sim, checks }
   }
 
-  return { define, assumptions, project, evaluate, terminalPV, transitionInvestment }
+  return { define, assumptions, project, analyze, evaluate, terminalPV, transitionInvestment }
 })()

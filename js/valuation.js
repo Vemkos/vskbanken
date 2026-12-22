@@ -91,9 +91,10 @@
     </details>`
   }
 
-  function analystPanel(m, mid, targets) {
+  function analystPanel(m, mid, targets, drivers) {
     if (!targets) return ''
-    const { primary, second, multiples } = targets
+    const { primary, second, multiples, opinion, dividend } = targets
+    const pairs = opinion?.pairs
     const date = iso => new Intl.DateTimeFormat('en-GB', {
       day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC'
     }).format(new Date(iso))
@@ -104,10 +105,26 @@
     ]
     const rows = [primary, second].filter(Boolean)
     return `<details id="analyst-comparison">
-      <summary>Analyst targets and today’s value</summary>
+      <summary>Analyst ratings, price targets and present value</summary>
+      ${opinion ? `<p><a href="${opinion.url}">Yahoo Finance · ${date(opinion.date)}</a> reported a <b>${opinion.label}</b> rating. ${opinion.ratings
+        ? `In a <a href="${opinion.sampleUrl}">partial archive</a>, the latest rating from each firm within 90 days of the close gives <b>${opinion.ratings.Buy} positive, ${opinion.ratings.Hold} neutral and ${opinion.ratings.Sell} negative</b>.${opinion.literalBuys == null ? '' : ` ${opinion.literalBuys} explicitly used Buy or Strong Buy. Other positive calls include Overweight and Outperform.`} The ratings and target counts cover different samples. <a href="reviews/2026-12-20-ratings.csv" download>Firms and dates (CSV)</a>`
+        : 'The source gives no breakdown by firm. The target count below does not tell us how many analysts recommended buying.'}</p>` : ''}
+      ${pairs ? `<p>We matched ratings and targets by firm, analyst and day. Of ${pairs.total} matched ${pairs.total === 1 ? 'target' : 'targets'}, ${pairs.higher} exceeded the ${num(m.price)} close${pairs.higher ? ` and ${pairs.positive} of those carried a positive rating` : ''}. The archive confirms a 12-month horizon for ${pairs.year} of the ${pairs.total}. The table uses separate provider averages.</p>` : ''}
       <p>Our DCF of <b>${num(mid.px)} ${m.ccy}</b> falls ${primary.position.toLowerCase()} the discounted range from ${primary.provider}. The discounted average is <b>${num(primary.pvMean)} ${m.ccy}</b> per share.</p>
-      <p>${primary.assumed ? 'We assume a 12-month horizon for comparison. The individual reports and their dates are unavailable.' : 'The first source reports 12-month targets. We assume the same horizon for the second source.'} We divide each target by one plus the starting cost of equity (${pct(m.equityCost)}). This calculation excludes dividends. It checks the size of the difference and has no effect on the DCF.</p>
+      <p>${primary.assumed ? 'We assume a 12-month horizon for the aggregate targets below. The underlying reports and their exact dates are unavailable.' : 'The first source reports 12-month targets. We assume the same horizon for the second source.'} We divide each target by one plus the starting cost of equity (${pct(m.equityCost)}). This calculation excludes dividends. It checks the size of the difference and has no effect on the DCF.</p>
+      ${m.distribution && primary.source.collected < m.distribution.announced ? `<p>The targets predate the confirmed ${m.distribution.name} distribution. Their treatment of that entitlement is unknown. Adding the shares to the targets could double count the holding.</p>` : ''}
       ${table([m.ccy + ' per share', 'Low', 'Mean', 'High'], rows.flatMap(comparison), (i, j) => i === 1 && j === 2)}
+      <p>Relative to the ${num(m.price)} close, the mean target is <b>${difference(primary.mean, m.price)}</b>, its discounted equivalent is <b>${difference(primary.pvMean, m.price)}</b>, and the DCF is <b>${difference(mid.px, m.price)}</b>. A present value gap alone gives no timeline for a price move.</p>
+      ${primary.cashToParity > 0 ? `<p class="muted">At the mean target, shareholders would also need a cash payment of ${m.ccy} ${num(primary.cashToParity)} per share at the end of the period to earn the assumed cost of equity. This break-even amount is separate from any dividend forecast.</p>` : ''}
+      ${dividend ? `<p class="muted">If the <a href="${dividend.url}">annual dividend rate on ${date(dividend.date)}</a> of ${m.ccy} ${num(dividend.amount)} were paid once at year end, the mean target plus that cash would be worth <b>${m.ccy} ${num(dividend.pv)}</b> today (${difference(dividend.pv, m.price)} versus the close). The rate may include past or special payments. Future dividends are uncertain.</p>` : ''}
+      <h3>Would higher sales close the gap?</h3>
+      ${table(['One change at a time', m.ccy + ' / share'], [
+        ['Base DCF', num(mid.px)], ['Sales +5% in year 2, +10% from year 3', quote(drivers.sales)],
+        ['Exit EBIT margin +2 percentage points', quote(drivers.margin)],
+        ['WACC −1 percentage point in every year', quote(drivers.rate)]
+      ], (i, j) => i === 0 && j === 1)}
+      <p>Extra sales add ${m.ccy} ${num(drivers.profit)} in discounted after-tax operating profit per share and require ${num(drivers.spending)} in extra investment. ${drivers.spending > drivers.profit ? 'The added investment costs more than the additional earnings are worth. Check incremental margins and the budget per new sale.' : 'The difference is the net contribution of those sales.'}</p>
+      <p class="muted">Year one sales and growth rates after year three stay fixed. The comparison includes continuing profit and reinvestment. The tests use different units and carry no probability weights.</p>
       <p class="muted">Snapshot dates · ${rows.map(source).join(' · ')}. These sources can include the same analysts. Estimates can predate collection or change after the close. A target range has no stated probability.</p>
       ${multiples ? `<h3>How much is the market paying for earnings?</h3>
         <p>At estimated forward earnings of NOK ${num(multiples.eps)} per share, the close represents ${num(m.price / multiples.eps)}× earnings. Our DCF implies <b>${num(multiples.model)}×</b> and the discounted analyst average implies <b>${num(multiples.comparison)}×</b>. The median across ${Object.keys(multiples.ratios).length} European peers was ${num(multiples.median)}×.</p>
@@ -138,6 +155,79 @@
     </details>`
   }
 
+  function investmentPanel(m, evidence) {
+    if (!evidence) return ''
+    const { accn, end, cash, liquid, separate, perShare, px, label } = evidence
+    const report = `https://www.sec.gov/Archives/edgar/data/${m.filings.cik}/${accn.replaceAll('-', '')}/${accn}-index.htm`
+    return `<details id="investment-check">
+      <summary>Which investments are already in cash?</summary>
+      <p>On <a href="${report}">${end}</a>, cash of USD ${num(cash)}m plus liquid securities of ${num(liquid)}m totalled ${num(cash + liquid)}m. That agrees with the model’s ${num(m.cash)}m to rounding.</p>
+      <p>${label} ${separate ? `At the reported carrying amount of USD ${num(separate)}m, these assets would add <b>USD ${num(perShare)}</b> per share and bring the estimate to USD ${num(px)}. The base case excludes this separate balance. A sale may involve taxes, restrictions, further funding commitments or a change in operating relationships.` : 'Adding those securities again would overstate equity.'}</p>
+    </details>`
+  }
+
+  function distributionPanel({ distribution: d, shares, ccy, name }) {
+    if (!d) return ''
+    return `<details id="distribution">
+      <summary>${d.name} shares add ${ccy} ${num(d.value / shares)} per ${name} share</summary>
+      <p>The <a href="${d.source}">distribution announced on ${d.announced}</a> was still attached to the Oslo shares on ${d.quoted}. Buyers from the Oslo ex-date (${d.exDate}) receive no entitlement.</p>
+      <p>${(d.stakeShares * 1e6).toLocaleString('en-GB')} shares × <a href="${d.priceSource}">${d.currency} ${num(d.quote)} per ${d.symbol} share</a> × <a href="${d.fx.source}">${d.fx.rate} ${ccy} per ${d.currency}</a> = ${ccy} ${num(d.value)}m. Divide by ${num(shares)}m shares outstanding.</p>
+      <p>The stake sits outside cash and operating income. We include it once in other net assets. The mark uses the US close and a same-day exchange rate, at different times from the Oslo close. It is gross of individual taxes, transaction costs and any delay to delivery.</p>
+      ${d.nav == null ? '' : `<p class="muted">${name} reported <a href="${d.navSource}">net asset value of about ${ccy} ${num(d.nav)} per share on ${d.navDate}</a>, including ${d.name}. This older fleet valuation is a separate comparison and provides no floor for the DCF.</p>`}
+    </details>`
+  }
+
+  function fleetPanel(m, test) {
+    if (!test) return ''
+    const { fx, years, low, high, average, required, third, px } = test
+    return `<details id="fleet-check">
+      <summary>What annual operating profit would support the price?</summary>
+      <p>At zero growth, the closing price requires <b>${fx.from} ${num(required)}m</b> of annual operating profit. This check bypasses the distinction between revenue and freight earnings after voyage costs.</p>
+      ${table(['Operating profit', fx.from + ' m'], [
+        ['Lowest reported year', num(low)], ['Highest reported year', num(high)],
+        [years + '-year average', num(average)], ['Year 3 of the DCF', num(third)],
+        ['Required at zero growth', num(required)]
+      ])}
+      <p>${px == null ? 'The period average is non-positive.' : `If the historical average lasted indefinitely, the result would be ${m.ccy} ${quote(px)} per share.`} Fleet size, charter terms and freight rates change. These ${years} fiscal years may miss part of the shipping cycle. See the annual reports below for individual years.</p>
+      <p class="muted">Assume maintenance spending equals depreciation, unchanged working capital, tax of ${pct(m.initialTax)} and WACC of ${pct(m.rate)}. Convert at <a href="${fx.source}">${fx.rate} ${fx.to} per ${fx.from} on ${fx.date}</a>. Cash, debt and other net assets enter once. This is a separate earnings check and does not value the vessels individually.</p>
+    </details>`
+  }
+
+  function fiscalPanel(m, mid, test) {
+    if (!test) return ''
+    const year = m.filings.annual.at(-1)
+    return `<details id="fiscal-basis">
+      <summary>When does the three-year growth forecast start?</summary>
+      <p>The snapshot gives a growth rate without a confirmed starting period. We apply it to the last twelve months. If the rate starts at the previous fiscal year, part of that growth may have happened already.</p>
+      ${table(['Starting period', 'Year 3 sales (m)', m.ccy + ' / share'], [
+        ['Trailing to ' + m.history.end, num(mid.rows[2].sales), quote(mid.px)],
+        ['Fiscal year to ' + year.end, num(test.rolling), quote(test.px)]
+      ], (i, j) => i === 0 && j === 2)}
+      <p>Starting from ${m.ccy} ${num(year.sales)}m gives a fiscal year 3 estimate of ${num(test.target)}m. To compare the same rolling period, we use ${pct(test.share)} of the next year’s sales and the remainder from fiscal year 3. The share follows last year’s seasonality. Year 4 growth stays at ${pct(test.nextGrowth)}.</p>
+      <p class="muted">The alternative spreads ${pct(test.growth)} annual growth over three years from current sales and recalculates investment. Later growth rates, margins and discount rates stay fixed. The provider’s fiscal dates would settle which starting point applies.</p>
+    </details>`
+  }
+
+  function maturityPanel(m, mid, test) {
+    if (!test) return ''
+    const change = test.premium === 0
+      ? 'New investment just earns its cost of capital. Growth at that return adds no value beyond maintaining current earnings at maturity.'
+      : `At the assumed return, growth after year ${m.years} ${test.premium > 0 ? 'adds' : 'costs'} <b>${m.ccy} ${num(Math.abs(test.premium))} per share</b> compared with earning the cost of capital on new projects.`
+    return `<details id="maturity-test">
+      <summary>What does long-term growth add?</summary>
+      <p>${change} Each case keeps the earnings reached in year ${m.years} intact.</p>
+      <p>Growing at ${pct(mid.stableGrowth)} with a ${pct(mid.stableReturn)} return on new capital requires reinvesting <b>${pct(test.reinvestment)}</b> of after-tax operating profit. The long-term cost of capital is ${pct(m.finalRate)}.</p>
+      ${test.premium === 0 ? '' : table(['Return on new projects after year ' + m.years, m.ccy + ' / share'], [
+        [pct(m.finalRate) + ' from the start', quote(test.neutralPx)],
+        [pct(mid.stableReturn) + ' for 5 years, then ' + pct(m.finalRate), quote(test.fivePx)],
+        [pct(mid.stableReturn) + ' for 10 years, then ' + pct(m.finalRate), quote(test.tenPx)],
+        [pct(mid.stableReturn) + ' indefinitely · base', quote(mid.px)]
+      ], (i, j) => i === 3 && j === 1)}
+      <p>Even if future growth required zero additional capital from year ${m.years} onward, the value would be <b>${m.ccy} ${num(test.limitPx)}</b> per share.${test.aboveLimit ? ' The closing price is higher. Explaining the gap requires changing another assumption as well.' : ''}</p>
+      <p class="muted">This limit holds the profit path and discount rates fixed. The first investment affected funds year ${m.years + 1}. Existing projects keep their earnings. Actual projects may also face falling margins or higher replacement costs.</p>
+    </details>`
+  }
+
   function overview(inputs, { mid, bear, bull, implied, checks }) {
     const { ticker, ccy, price, years, margin, rate, initialGrowth, exitMargin, sector, history, sales, industry } = inputs
     const third = mid.rows[2]
@@ -147,6 +237,10 @@
       warnings.push(`Net claims exceed operating value by ${num(-mid.equity)} million ${ccy}. A group DCF cannot establish what shareholders would recover.`)
     } else if (mid.enterprise > 0 && Math.abs(gap) >= .50) {
       warnings.push('The model differs from the reference price by at least 50%. Review the assumptions before interpreting this gap.')
+    }
+    const range = checks.targets?.primary
+    if (range && range.position !== 'Inside') {
+      warnings.push(`The estimate is ${range.position.toLowerCase()} the discounted analyst range of ${num(range.pvLow)}–${num(range.pvHigh)} ${ccy}. See the separate sales, margin and WACC tests below.`)
     }
     if (checks.quarters?.status === 'Review') {
       warnings.push('The quarterly figures differ from the operating inputs. See the quarterly cross-check below.')
@@ -171,9 +265,9 @@
       <section class="signal">
         <div><small>${mid.enterprise <= 0 && mid.equity > 0 ? 'Asset residual' : 'DCF value'}</small><strong>${quote(mid.px)}</strong></div>
         <div><small>Closing price</small><strong>${num(price)}</strong></div>
-        <div><small>Value vs close</small><strong>${mid.enterprise > 0 ? difference(mid.px, price) : '—'}</strong></div>
+        <div><small>Present value gap</small><strong>${mid.enterprise > 0 ? difference(mid.px, price) : '—'}</strong></div>
         <div><small>Initial WACC</small><strong>${pct(rate)}</strong></div>
-        <p class="muted">Per share in ${ccy}. ${mid.enterprise > 0 && mid.equity > 0 ? 'Value vs close compares present value with the closing price on the same date using (DCF value − close) / close.' : 'The present value of operations or equity is non-positive, so no percentage gap is shown.'} This does not predict a one-year price change.</p>
+        <p class="muted">Per share in ${ccy} on ${inputs.date}. ${mid.enterprise > 0 && mid.equity > 0 ? 'The gap compares present value with the closing price on that date using (DCF value − close) / close.' : 'The present value of operations or equity is non-positive, so no percentage gap is shown.'} This does not predict a one-year price change.</p>
       </section>
       <section class="review">
         <h2>What drives the estimate</h2>
@@ -182,7 +276,8 @@
           <div>
             <h3>Operating outlook</h3>
             <p>Compound annual growth of <b>${pct(initialGrowth)}</b> takes sales to ${num(third.sales)} million ${ccy} in year 3, or ${num(third.sales / sales)}× today’s base. The operating margin ${Math.abs(margin - exitMargin) < .00001 ? `stays at ${pct(margin)}` : `moves from ${pct(margin)} to ${pct(exitMargin)} by year ${inputs.marginYears}`}.</p>
-            <p class="muted">${inputs.orderPlan ? 'Year one follows the order book. This three-year rate compares trailing sales through September with the 2029 sales ambition.' : sector.explanation}</p>
+            <p class="muted">${inputs.orderPlan ? 'Year one follows the order book. This three-year rate compares trailing sales through September with the 2029 sales ambition.' : inputs.guidance
+              ? `Year one uses <a href="${inputs.guidance.source}">management’s 2027 sales guidance</a> at NOK ${num(inputs.guidance.first / 1000)}bn. Year two bridges to the original year-three forecast. See the order book check below.` : sector.explanation}</p>
             ${checks.benchmarkPx == null ? '' : `<p>Using historical ${industry.name.toLowerCase()} sales growth of ${pct(industry.growth)} for the first three years gives <b>${quote(checks.benchmarkPx)}</b> per share. Margins and financing stay fixed.</p>`}
           </div>
           <div>
@@ -191,8 +286,15 @@
             <p class="muted">These reverse DCF tests change one assumption at a time. The price never sets the base case.</p>
           </div>
         </div>
-        ${analystPanel(inputs, mid, checks.targets)}
+        ${distributionPanel(inputs)}
+        ${contractPanel(inputs, checks)}
+        ${noticePanel(inputs, checks)}
+        ${fleetPanel(inputs, checks.fleet)}
+        ${analystPanel(inputs, mid, checks.targets, checks.drivers)}
+        ${investmentPanel(inputs, checks.investments)}
+        ${fiscalPanel(inputs, mid, checks.fiscalBasis)}
         ${transitionPanel(inputs, mid, checks)}
+        ${maturityPanel(inputs, mid, checks.maturity)}
         ${growthPanel(inputs, { mid, checks })}
         ${cashTest(checks)}
         ${mixReview(inputs, checks.mix)}
@@ -248,17 +350,20 @@
   }
 
   function scenarioLab(inputs) {
-    const { initialGrowth, exitMargin, rate, stableGrowth, ccy, outlook } = inputs
+    const { initialGrowth, exitMargin, rate, stableGrowth, stableReturn, ccy, outlook } = inputs
     const controls = [
       ['growth', 'Sales CAGR (3 years)', initialGrowth, Math.max(.10, inputs.growthBand)],
       ['exitMargin', 'Exit EBIT margin', exitMargin, Math.max(.10, inputs.marginBand)],
       ['investment', 'Investment vs base', 0, .50],
       ['rate', 'Initial WACC', rate, .02],
-      ['stableGrowth', 'Long-term growth', stableGrowth, .01]
+      ['stableGrowth', 'Long-term growth', stableGrowth, .01],
+      ['stableReturn', 'Long-term return on new capital', stableReturn, .10]
     ]
     // Integer basis point deltas keep the exact unrounded base case at zero.
     const sliders = controls.map(([key, label, base, width]) => {
-      const min = key === 'exitMargin' ? -Math.floor(10000 * Math.min(base, width)) : -Math.round(10000 * width)
+      // Keep the return above even the largest growth setting.
+      const min = key === 'stableReturn' ? -Math.floor(10000 * Math.min(width, base - stableGrowth - .0101))
+        : key === 'exitMargin' ? -Math.floor(10000 * Math.min(base, width)) : -Math.round(10000 * width)
       const max = key === 'exitMargin' ? Math.floor(10000 * Math.min(1 - base, width)) : Math.round(10000 * width)
       return `<label for="tune-${key}"><output for="tune-${key}">${pct(base)}</output>${label}</label>
         <input type="range" id="tune-${key}" min="${min}" max="${max}" step="1" value="0">`
@@ -273,11 +378,13 @@
             <div class="row"><span>Base case</span><b id="base-value"></b></div>
             <div class="row"><span>Year 3 sales (m)</span><b id="custom-sales"></b></div>
             <div class="row"><span>Year 1 FCFF (m)</span><b id="custom-flow"></b></div>
+            <div class="row"><span>Long-term reinvestment</span><b id="custom-reinvestment"></b></div>
+            <div class="row"><span>Return less WACC at maturity</span><b id="custom-spread"></b></div>
             <p class="muted">Adjustments apply only to this comparison. The original estimate stays visible above.</p>
             <button type="button" id="reset-model">Reset to base</button>
           </div>
         </div>
-        <p class="muted">Sales growth covers the first three years${outlook.length ? ' and shifts the extra forecast years by the same number of percentage points' : ''}. The growth transition then follows the same limits. WACC changes shift the entire discount rate path. The investment adjustment fades as the model reaches steady state.</p>
+        <p class="muted">Sales growth covers the first three years${outlook.length ? ' and shifts the extra forecast years by the same number of percentage points' : ''}. WACC changes shift the entire discount rate path. The investment adjustment fades as the return on new capital determines the long-term budget. Reinvestment as a share of after-tax profit equals growth divided by that return.</p>
       </details>
     </section>`
   }
@@ -303,10 +410,14 @@
         set('custom-value', quote(trial.px))
         set('custom-sales', num(trial.rows[2].sales))
         set('custom-flow', num(trial.rows[0].cashFlow))
+        set('custom-reinvestment', pct(trial.stableGrowth / trial.stableReturn))
+        set('custom-spread', pp(trial.stableReturn - trial.rows.at(-1).rate))
       } catch (error) {
         set('custom-value', 'Check inputs')
         set('custom-sales', '—')
         set('custom-flow', '—')
+        set('custom-reinvestment', '—')
+        set('custom-spread', '—')
       }
     }
     panel.addEventListener('input', update)
@@ -428,6 +539,166 @@
     </section>`
   }
 
+  function noticePanel(m, { notices, pipeline: p }) {
+    if (!notices) return ''
+    const context = !p ? '' : p.priorTotal ? `<p>The <a href="${p.source}">Q3 release</a> shows a September backlog of NOK ${num(p.total)}m, up ${pct(p.bookGrowth)} year on year. Nine-month sales rose ${pct(p.ytdGrowth)}. The NOK ${num(p.change)}m increase in outstanding work is the net change after deliveries and other adjustments.</p>
+      <p>If all project revenue draws on this book and there are no other adjustments, the model needs NOK ${num(p.flat)}m in new orders in year one to keep the book flat. Repeating the net increase would require ${num(p.repeated)}m. The announcement gives no year-by-year schedule.</p>
+      <p>Using the nine-month EBIT margin of ${pct(p.margin9M)} in year one gives <b>NOK ${num(p.px)} per share</b>. The test leaves later margins unchanged. We keep nominations separate from signed agreements.</p>`
+      : `<p>The <a href="${p.source}">Q3 release</a> reported ${p.ccy} ${num(p.intake)}m in orders and a backlog of ${num(p.total)}m at ${p.end}.</p>
+      ${p.scheduled ? `<p>Management expected ${pct(p.nextTwelve)} of the backlog to convert within twelve months. That is NOK ${num(p.scheduled)}m, covering ${pct(p.cover)} of model year one if it starts after September. Orders scheduled over twelve months rose ${pct(p.scheduledGrowth)} year on year.</p>
+        <p>Last September’s implied schedule was NOK ${num(p.priorScheduled)}m. If we repeat the difference between that schedule and trailing sales, year-one sales become NOK ${num(p.first)}m. Returning to base sales by year three gives <b>NOK ${num(p.px)} per share</b>. The trailing period and scope still need confirmation.</p>
+        <p>${p.count} selected contracts totalling about NOK ${num(p.amounts)}m were designated for the Q4 order book. NTNU and Lund were already in Q3. Execution spans several years.</p>`
+      : `<p>The order figures exclude the sold well data business. Quarterly EBIT of USD ${num(p.quarterEbit)}m included a USD ${num(p.gain)}m disposal gain. Excluding the gain leaves ${pct(p.margin)} on USD ${num(p.quarterSales)}m of revenue. Substituting this margin for year one alone gives <b>${m.ccy} ${num(p.px)} per share</b>.</p>
+        <p>The quarterly result may be seasonal. The trailing inputs do not establish whether they include the gain, so we make no automatic deduction. The company gives no full annual schedule for the backlog.</p>`}`
+    return `<details id="order-notices">
+      <summary>Which announcements count as new orders?</summary>
+      ${context}
+      <p>Selected announcements after September. Dates link to exchange filings. Q3 and Q4 refer to the stated order book period. Contract sizes are approximate and can span several years.</p>
+      <ul class="announcements">${notices.map(r => `<li>
+        <a href="${r.source}">${r.date}</a>
+        <div><b>${r.project}</b> · ${r.status}<br>${r.timing}</div>
+        ${r.ccy ? `<strong>${r.ccy} ${num(r.low)}${r.high ? '–' + num(r.high) : ''}m</strong>` : ''}
+      </li>`).join('')}</ul>
+      <p class="muted">This list covers part of the quarter. We show amounts only where disclosed. No award is added to forecast sales at face value. <a href="reviews/2026-12-20-orders.csv" download>Download all selected announcements (CSV)</a></p>
+    </details>`
+  }
+
+  function contractPanel(m, { contracts, guidance }) {
+    if (guidance) {
+      const { source, asOf, intake, total, ccy, rate, calendar, cover, scheduled, note } = guidance
+      const [low, high] = guidance.guidance
+      const range = low === high ? 'about ' + num(low) : num(low) + '–' + num(high)
+      return `<details id="contract-check">
+        <summary>How does the forecast compare with the order book?</summary>
+        <p>The <a href="${source}">Q3 update on ${asOf}</a> reported ${ccy} ${num(intake)}m of orders and ${num(total)}m of outstanding work. Management expects 2027 sales of ${ccy} ${range}m.</p>
+        ${cover == null ? '' : `<p>About ${ccy} ${num(scheduled)}m was scheduled for 2027, covering <b>${pct(cover)}</b> of guidance. The remaining ${num(low - scheduled)}m needs additional work or changes to the delivery schedule.</p>`}
+        <p>We use ${low === high ? 'the reported estimate' : 'the midpoint'} for year one.${rate === 1 ? '' : ` We translate at <a href="${usdNok.source}">${rate} NOK per USD</a> with no separate FX forecast.`} Sales then grow at a constant rate to the same year-three level.</p>
+        ${table(['Sales path', 'Year 1 · NOK m', 'NOK / share'], [
+          ['Uniform growth', num(guidance.priorFirst), num(guidance.prior)],
+          ['Guidance · base', num(guidance.first), num(guidance.firstPx)],
+          ...(low === high ? [] : [['Low guidance', num(guidance.low), num(guidance.lowPx)],
+            ['High guidance', num(guidance.high), num(guidance.highPx)]])
+        ], (i, j) => i === 1 && j > 0)}
+        <p>${note}</p>
+        <p>The Q3 release puts net cash ${guidance.cashDefinition} at ${ccy} ${num(guidance.netCash)}m. In NOK the reported amount is ${num(guidance.disclosedCash)}m versus ${num(guidance.cashInModel)}m of cash less debt in the DCF. The difference is NOK ${num(guidance.cashDifference)} per share. The definitions and translation dates need reconciliation before any adjustment.</p>
+        ${guidance.holding ? holdingPanel(m, guidance.holding) : ''}
+        <p class="muted">The first forecast year approximates calendar 2027. If the old uniform path instead started after September 2026, weighting its first two years by 75% and 25% would give about ${ccy} ${num(calendar)}m for 2027. Seasonality and reporting scope may differ. The order book adds no separate revenue.</p>
+      </details>`
+    }
+    if (!contracts) return ''
+    const { accn, total, end, windows, scope } = contracts
+    const report = `https://www.sec.gov/Archives/edgar/data/${m.filings.cik}/${accn.replaceAll('-', '')}/${accn}-index.htm`
+    return `<details id="contract-check">
+      <summary>How much revenue is under contract?</summary>
+      <p>The <a href="${report}">filing for ${end}</a> shows USD ${num(total)}m of remaining performance obligations. ${scope}</p>
+      ${windows.length ? table(['Model years', 'Scheduled', 'Group sales', 'Covered'], windows.map(w =>
+        [w.start === w.end ? w.start : w.start + '–' + w.end, num(w.amount), num(w.sales), pct(w.cover)])) : ''}
+      <p class="muted">USD millions. Each comparison uses the same months on both sides, starting after the reporting date. These contracts can support forecast sales and are never added on top. Coverage depends on the disclosure rules, timing and customer usage.</p>
+    </details>`
+  }
+
+  function holdingPanel(m, h) {
+    return `<details id="associate-check">
+      <summary>What could the ${h.name} stake contribute?</summary>
+      <p>Management expected about USD ${num(h.annualUsd)}m in 2026 distributions to all owners. A ${pct(h.owned)} stake implies about NOK ${num(h.cash)}m at <a href="${usdNok.source}">the December rate</a>. Reported Q3 receipts were NOK ${num(h.receivedQ3)}m.</p>
+      <p>If the same annual amount were paid in the future, one payment in a year would be worth NOK ${num(h.year)} per share. Five annual payments would be worth NOK ${num(h.five)} in total today, using the parent’s ${pct(m.equityCost)} cost of equity as a proxy and no residual value.</p>
+      <p class="muted">These are gross illustrations before potential taxes. They assume neither growth nor proceeds from a sale. We do not add them to the DCF. Doing so could count earnings already in the model twice.</p>
+    </details>`
+  }
+
+  function deliveryPanel(m, mid, test) {
+    if (!test) return ''
+    const { schedule, base, external, ratio, permanentPx, temporaryPx } = test
+    const { orders } = m.notes
+    const amount = n => num(n / 1000)
+    return `<p>Using the external sales figures in 2027–28 and keeping our margins gives <b>NOK ${num(temporaryPx)}</b> per share. If the ${pct(ratio - 1)} difference in 2028 sales persists into every later year, value reaches <b>NOK ${num(permanentPx)}</b>. That case exceeds both company ambitions by the same percentage.</p>
+      <details id="delivery-check">
+        <summary>How much business is still needed?</summary>
+        <p>The company groups all scheduled work from 2028 onward. Our 2028 forecast is the geometric midpoint of 2027 and the 2029 ambition. No annual breakdown supports a specific 2028 share.</p>
+        ${table(['IFRS · NOK bn', 'Model', 'External sales¹'], [
+          ['2027 beyond scheduled revenue', amount(base.extra27), amount(external.extra27)],
+          ['Minimum extra for 2028 and 2029', amount(base.beyond27), amount(external.beyond27)],
+          ['Minimum extra for 2027–29', amount(base.minAdditional), amount(external.minAdditional)],
+          ['Share of 2028+ needed in 2028²', pct(base.laterShare), pct(external.laterShare)]
+        ])}
+        <p class="muted">¹ Both paths return to ${amount(mid.rows[2].sales)}bn in 2029. The minimum uses all ${amount(orders.scheduledLater)}bn of later work by then and keeps Q4 2026 and 2027 deliveries on schedule. Any deliveries after 2029 raise the requirement. Changes in scope or schedules can also fill the gap.</p>
+        <p class="muted">² This separate test repeats our ${amount(m.orderPlan.unbooked)}bn allowance for sales beyond the September schedule in 2028. The percentage shows the resulting share required from the later bucket.</p>
+      </details>
+      <details id="intake-check">
+        <summary>Can new orders sustain the sales plan?</summary>
+        <p>The first nine months brought in NOK ${amount(orders.management.intake9M)}bn of orders including joint ventures. Keeping that pace gives ${amount(schedule.annualised)}bn a year. Maintaining the September backlog through 2033 requires an average of <b>${amount(schedule.flatBook)}bn a year</b> if sales follow the plan.</p>
+        <label for="intake-pace">Annual order intake · % of nine-month pace
+          <output for="intake-pace" id="intake-label"></output>
+        </label>
+        <input id="intake-pace" type="range" min="0" max="200" value="100" step="1">
+        <div id="intake-result" aria-live="polite"></div>
+        <div id="intake-table"></div>
+        <p id="delivery-floor"></p>
+        <p class="muted">Even using up the entire backlog by the end of 2033 requires an average of ${amount(schedule.minimumPace)}bn in new orders a year. To win all the work by the end of 2032 would require ${amount(schedule.priorYearPace)}bn a year through 2032. Both figures assume every necessary contract can be delivered on time.</p>
+        <p class="muted">Start with ${amount(orders.includingJVs)}bn including joint ventures. Add orders and subtract sales, using one quarter of annual intake for Q4. We scale IFRS sales by ${num(orders.management.sales9M)} / ${num(orders.nineMonths)} to match management’s reporting basis. Negative figures show demand missing from the plan. A positive balance cannot guarantee delivery on time.</p>
+        <p class="muted">Reported Q3 backlog rose by about ${amount(orders.management.q3Change)}bn. Orders less revenue explain ${amount(orders.management.q3Intake - orders.management.q3Sales)}bn. The residual of about ${amount(schedule.q3Residual)}bn remains unexplained. Currency effects, acquisitions and revisions need separate evidence. This test assumes no further adjustments and leaves the DCF unchanged.</p>
+      </details>`
+  }
+
+  function connectIntake(m, mid) {
+    const slider = root.querySelector('#intake-pace')
+    if (!slider) return
+    const start = OrderChecks.balance(m, mid)
+    const bn = n => num(n / 1000)
+    const update = () => {
+      const pace = Number(slider.value)
+      const test = OrderChecks.balance(m, mid, start.annualised * pace / 100)
+      const text = pace + '% · NOK ' + bn(test.intake) + 'bn'
+      root.querySelector('#intake-label').textContent = text
+      slider.setAttribute('aria-valuetext', text)
+      root.querySelector('#intake-result').textContent = test.firstShortfall
+        ? `At this pace the first shortfall appears in ${test.firstShortfall}.`
+        : `At this pace, NOK ${bn(test.path.at(-1).closing)}bn of orders remain at the end of 2033.`
+      root.querySelector('#intake-table').innerHTML = table(['NOK bn', 'Orders', 'Sales', 'Balance'],
+        test.path.map((r, i) => [i ? r.year : 'Q4 2026', bn(r.orders), bn(r.revenue), bn(r.closing)]))
+      const floor = root.querySelector('#delivery-floor')
+      floor.hidden = test.sameYear == null
+      floor.textContent = test.sameYear == null ? '' : test.sameYear === 0
+        ? 'In total, orders by the end of 2032 could cover the 2033 sales plan. The actual delivery schedule is unknown.'
+        : `Even if all NOK ${bn(test.path.at(-2).closing)}bn outstanding at the start of 2033 converts that year, at least NOK ${bn(test.sameYear)}bn must be won and recognised in 2033. That is ${pct(test.sameYearShare)} of that year’s new orders.`
+    }
+    slider.addEventListener('input', update)
+    update()
+  }
+
+  function fundingPanel(wc, mid) {
+    if (!wc) return ''
+    return `<details id="contract-funding">
+      <summary>How much could customer advances add?</summary>
+      <p>Working capital moved from NOK ${num(wc.decemberPrior)}m in December 2025 to ${num(wc.september)}m in September 2026. This tied up ${num(wc.september - wc.decemberPrior)}m of cash even though customers paid in advance.</p>
+      <p>The base case assumes no further release in 2027 or 2028. The full test applies the September ratio of ${pct(wc.ratio)} to each year’s increase in sales, starting with estimated 2026 sales. That releases NOK ${num(wc.flows[0])}m and ${num(wc.flows[1])}m. The entire extra balance of ${num(wc.total)}m reverses as orders are delivered.</p>
+      ${table(['Temporary funding', 'NOK / share'], [
+        ['No change · base', quote(mid.px)],
+        ['Half ratio, reversal over 2029–33', quote(wc.halfPx)],
+        ['Full ratio, reversal in 2029', quote(wc.nextPx)],
+        ['Full ratio, reversal over 2029–33', quote(wc.gradualPx)]
+      ], (i, j) => i === 0 && j === 1)}
+      <p class="muted">Only timing changes. The September ratio includes inventory and receivables as well as contract balances. We assume no permanent funding benefit and add no existing customer deposits to equity. <a href="research.html#cashReview">Quarterly evidence</a></p>
+    </details>`
+  }
+
+  function orderMarginPanel(check) {
+    const mix = check.segmentMix
+    if (!mix) return ''
+    const second = check.byYear[1]
+    const { comparison, rows, booked, residual, other } = mix
+    return `<details id="order-margins">
+      <summary>Can the order mix explain the EBIT difference?</summary>
+      <p>Of the NOK ${num(second.salesEffect + second.marginEffect)}m difference in 2028 EBIT, higher sales at our margin explain ${num(second.salesEffect)}m. Earning a higher margin on all external sales explains the remaining ${num(second.marginEffect)}m.</p>
+      ${table(['Division', 'Trailing mix', '2027 orders', '2028+ orders', '9M EBIT margin'], rows.map(r =>
+        [r.name.replace('Aerostructures', 'Aero&shy;struc&shy;tures'), pct(r.trailing), pct(r.next), pct(r.later), pct(r.margin)]))}
+      <p>Using nine-month margins gives ${pct(booked)} for scheduled 2027 work and ${pct(other)} for additional work at the trailing sales mix. This includes a group adjustment of ${pp(residual)}. At the external revenue estimate, the additional work alone would need a margin of ${pct(comparison[0].requiredOther)} to meet external EBIT if scheduled margins stay fixed.</p>
+      <p>For 2028, we keep the base allowance for additional work and test which divisions could deliver first. At the external sales level, filling capacity in order of profitability gives a group margin between <b>${pct(comparison[1].low)} and ${pct(comparison[1].high)}</b>. The external estimate implies <b>${pct(check.external.annual[1].ebit / check.external.annual[1].sales)}</b>.</p>
+      <p>With base sales, applying the reported mix in both years gives NOK ${num(mix.blendedPx)} per share. Changing the 2028 delivery sequence gives NOK ${num(mix.lowPx)}–${num(mix.highPx)}. All cases return to the base path in 2029.</p>
+      <p class="muted">We scale gross order shares to IFRS totals and keep the trailing group margin adjustment fixed. Divisional margins can change with pricing and productivity. Actual contract margins and annual delivery slots are unavailable. <a href="research.html#report">Segment data</a></p>
+    </details>`
+  }
+
   function orderReview(m, { mid, checks }) {
     const check = checks.orderCheck
     if (!check?.external) return ''
@@ -443,29 +714,35 @@
         ['Scheduled revenue', ...[orders.scheduledQ4, orders.scheduledNext, orders.scheduledLater, orders.total].map(num)]
       ])}
       <p class="muted">The reported total differs by NOK 1 million from the rounded entries. The headline backlog of ${num(orders.includingJVs)} million includes joint ventures. The two totals overlap.</p>
+      ${deliveryPanel(m, mid, check.deliveries)}
       <details><summary>How new orders, investment and timing enter the model</summary>
-        <p>Including joint ventures, Kongsberg reported Q3 order intake of NOK 23.3bn versus 9.5bn a year earlier and a book-to-bill ratio of 2.06. Recognition depends on delivery. The forecast already allows for new orders. We make no separate addition for the December contract worth approximately NOK 1.17bn or for announced partnerships.</p>
-        <p>Last year’s Q4 sales divided by September’s scheduled Q4 amount (${num(orders.lastQ4)} / ${num(orders.priorScheduledQ4)}) gives a timing proxy. Applied to scheduled Q4 sales this gives estimated 2026 revenue of ${num(m.orderPlan.currentYear)} million including nine months already reported. Subtracting the ${num(orders.lastSeptemberForCurrentYear)} million booked last September gives the ${num(m.orderPlan.unbooked)} million allowance added to 2027 orders.</p>
+        <p>Including joint ventures, Q3 orders were NOK ${num(orders.management.q3Intake / 1000)}bn versus ${num(orders.management.priorQ3Intake / 1000)}bn a year earlier. Book-to-bill was ${num(orders.management.q3Intake / orders.management.q3Sales)}. The forecast already allows for new orders. We make no separate addition for the December contract worth approximately NOK 1.17bn or for partnerships without a firm order.</p>
+        <p>The <a href="https://newsweb.oslobors.no/message/689162">Danish order for about NOK 2.4bn</a> was announced on 16 December, after the 11 December valuation. It is excluded from this snapshot.</p>
+        <p>Last year’s Q4 sales divided by September’s scheduled Q4 amount (${num(orders.lastQ4)} / ${num(orders.priorScheduledQ4)}) gives a timing proxy. Applying this ratio to scheduled Q4 sales gives estimated 2026 revenue of ${num(m.orderPlan.currentYear)} million including nine months already reported. That exceeds the 2026 deliveries scheduled last September by ${num(m.orderPlan.unbooked)} million. We assume the same net difference for 2027. Changes in timing, currency and business scope can contribute alongside new contracts.</p>
         <p>Sales grow at a constant rate from 2027 to the 2029 ambition, then towards the 2033 ambition. The timing proxy rests on a single prior cycle. The estimates for 2027 and 2028 use capex of ${pct(orders.capexRate)} of sales less depreciation of ${pct(orders.depreciationRate)}. The model assumes no incremental working capital benefit from advances.</p>
         <p class="muted">The first full year approximates calendar 2027. No separate Q4 stub enters this valuation. The <a href="research.html#report">original forecast</a> starts in September and uses a separate customer funding model.</p>
         <p class="muted"><a href="https://newsweb.oslobors.no/message/685054">Q3 release</a> · <a href="https://www.kongsberg.com/investor-relations/financial-calendar/Q-3/2026/">Report, note 5</a> · <a href="https://newsweb.oslobors.no/message/688233">7 December order</a> · <a href="https://newsweb.oslobors.no/message/688507">9 December announcement</a></p>
       </details>
+      ${fundingPanel(check.workingCapital, mid)}
       <h3>Comparison with external estimates</h3>
       <p>Our base estimate of <b>NOK ${num(mid.px)} per share</b> uses the delivery schedule and reported margins for the business that remains after the Maritime separation. Using the external revenue and EBIT forecasts for 2027 and 2028, then gradually returning to the base margin by 2033, gives <b>NOK ${num(check.marginCases[1].px)}</b>. Two forecast years give us little evidence that the higher margin will last indefinitely.</p>
       ${table(['NOK million', '2027 model', '2027 external', '2028 model', '2028 external'], [
         ['Revenue', ...external.annual.flatMap((row, i) => [num(mid.rows[i].sales), num(row.sales)])],
-        ['EBIT', ...external.annual.flatMap((row, i) => [num(mid.rows[i].sales * mid.rows[i].operatingMargin), num(row.ebit)])]
+        ['EBIT', ...external.annual.flatMap((row, i) => [num(mid.rows[i].sales * mid.rows[i].operatingMargin), num(row.ebit)])],
+        ['EBIT margin', ...external.annual.flatMap((row, i) => [pct(mid.rows[i].operatingMargin), pct(row.ebit / row.sales)])]
       ])}
+      ${orderMarginPanel(check)}
       ${table(['Assumption', 'NOK per share'], [
         ['Base case', quote(mid.px)],
         ['Uniform growth to 2029 and standard investment', quote(check.smooth)],
         ['Move 5% of 2027 scheduled sales into 2028', quote(check.delayed)],
+        ['Same delay, keep cash spending on schedule', quote(check.delayedFixed)],
         ['10% below the 2029 and 2033 sales ambitions', quote(check.slower)],
         ['20% higher initial investment budget', quote(check.funding)],
         ...check.byYear.map(r => ['External sales and EBIT for ' + r.year + ' only', quote(r.px)]),
         ['Base cash flows at the former group WACC of ' + pct(external.historicalWacc), quote(check.priorRatePx)]
       ], (i, j) => i === 0 && j === 1)}
-      <p class="muted">The delay moves sales and related investment by one year. It assumes full catch-up and no extra costs. Lower milestones imply a lasting loss of sales. The final row applies the <a href="projects/kongsberg-thesis/Kongsberg%20Gruppen.xlsx">thesis workbook</a> rate from before the Maritime separation and share split.</p>
+      <p class="muted">Both delays assume full catch-up and no penalties. Only the first moves related net spending with sales. Lower milestones imply a lasting loss of sales. The final row applies the <a href="projects/kongsberg-thesis/Kongsberg%20Gruppen.xlsx">thesis workbook</a> rate from before the Maritime separation and share split.</p>
       <h3>How long does the higher margin last?</h3>
       <p>All three cases use the <a href="https://www.marketscreener.com/quote/stock/KONGSBERG-GRUPPEN-ASA-1413189/finances/">external sales and EBIT estimates</a> for 2027 and 2028. In the first case, a return to the base margin in 2029 causes EBIT to fall from NOK ${num(external.annual[1].ebit)}m despite sales growth of ${pct(mid.rows[2].sales / external.annual[1].sales - 1)}. The other two cases test a slower decline and a lasting improvement.</p>
       ${table(['Margin after 2028', '2029 margin', '2029 EBIT (NOK m)', 'NOK per share'], check.marginCases.map((r, i) =>
@@ -606,7 +883,8 @@
         ? `The return on new capital moves towards ${pct(stableReturn)}.`
         : `The early budget is ${num(capitalPerSale)} ${ccy} for each additional ${ccy} of sales. From year ${forecastYears + 1}, the model gradually shifts to profit times next year’s positive growth divided by the mature return.`}</p>
       <details><summary>Growth, margins and tax</summary>
-        <p>${inputs.orderPlan ? 'The starting input is the three-year compound growth rate. The first year compares 2027 with the four quarters through September 2026.' : 'Years 1–3 compound the full sales outlook.'} ${transition} ${cycle}</p>
+        <p>${inputs.orderPlan ? 'The starting input is the three-year compound growth rate. The first year compares 2027 with the four quarters through September 2026.' : inputs.guidance
+          ? 'Year one uses company sales guidance. Year two is the geometric midpoint of years one and three. Growth shocks scale the full path, including the guided year.' : 'Years 1–3 compound the full sales outlook.'} ${transition} ${cycle}</p>
         ${inputs.peerReturn == null ? '' : `<p>Median seafood ROIC is ${pct(inputs.peerReturn)} across ${sector.tickers.join(', ')}.</p>`}
         <p>${inputs.orderPlan ? 'The explicit capital budget includes capacity expansion.' : 'Year-one capacity is assumed to be funded already.'} Lower sales do not release capital. ${tax == null ? `The missing starting tax rate is replaced by ${pct(inputs.initialTax)}.` : ''} ${inputs.cyclical ? 'The effective starting tax rate is held flat.' : 'Tax rates below the domestic assumption gradually rise to that level.'}</p>
         <p class="muted">${sector.watch}</p>
@@ -669,6 +947,7 @@
       ${cashBridge(inputs, result.mid)}`
     connectLab(inputs, result)
     connectGrowthPanel(inputs)
+    connectIntake(inputs, result.mid)
   }
 
   function normalize(value) {

@@ -13,6 +13,6 @@ for (const file of files) {
 }
 
 module.exports = {
-  ...runInContext('({ DCF, Financials, Diagnostics, analystSnapshot, listings, industries, marketInputs, filingHistory, esefHistory, reviewFocus, marketEvidence, closeDate, osloInterims })', context),
+  ...runInContext('({ DCF, Financials, Diagnostics, OrderChecks, analystSnapshot, listings, industries, marketInputs, filingHistory, esefHistory, reviewFocus, marketEvidence, closeDate, osloInterims })', context),
   files
 }

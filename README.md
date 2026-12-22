@@ -7,19 +7,24 @@ A portfolio of finance projects, tools, and experiments. [Visit VSKBank](https:/
 Explore discounted cash flow estimates for 77 companies. The [sector files](js/models/) set the operating assumptions, [financials.js](js/financials.js) checks reported periods and [dcf.js](js/dcf.js) calculates cash flows. The same code runs in the browser and the command-line review.
 
 - [Sources, formulas and model limits](FINANCIALS.md)
+- [20–22 December review of orders, margins and analyst ratings](reviews/2026-12-20.md) · [77 valuations](reviews/2026-12-20.csv) · [48 target comparisons](reviews/2026-12-20-comparisons.csv)
+- [Contract announcements](reviews/2026-12-20-orders.csv) · [Ratings by firm](reviews/2026-12-20-ratings.csv) · [Capital and delivery checks](reviews/2026-12-20-theory.csv) · [Historical sales tests](reviews/2026-12-20-growth.csv)
 - [How our estimates compare with analyst targets](reviews/2026-12-14-comparisons.md) · [Company comparisons](reviews/2026-12-14-comparisons.csv) · [Beta checks](reviews/2026-12-14-beta.csv)
 - [14 December 2026 review of Kongsberg, Apple and large gaps](reviews/2026-12-14.md) and [results for all 77 companies](reviews/2026-12-14.csv)
 - [Previous review](reviews/2026-12-13.md) and [earlier figures](reviews/2026-12-13.csv)
 
 The closing price is a same-date comparison. It has no role in setting the base valuation. The five Research shortcuts remember successful company views in the current browser's local storage, newest first. Unused positions show suggestions.
 
-The site uses static files. To test the models and inspect selected companies locally, use Node.js 22 or later. No dependency install is required.
+The site uses static files. Use Node.js 22 or later for the models and Python 3.11 or later for the optional archive tests. The commands below run offline with standard libraries.
 
 ```sh
 node --test
+python3 -B -m unittest discover -s tests
 node scripts/valuation-report.js KOG KMAR AAPL WMT NVDA
 node scripts/valuation-report.js > /tmp/vsk-review.csv
 node scripts/comparison-report.js > /tmp/vsk-comparisons.csv
+node scripts/theory-report.js > /tmp/vsk-theory.csv
+node scripts/order-report.js > /tmp/vsk-orders.csv
 ```
 
 To edit a sector, open its file in [js/models](js/models/) and update its assumptions and explanation together. Put dated company facts in [js/data](js/data/). See the [review procedure](FINANCIALS.md#reviewing-a-change) before publishing.

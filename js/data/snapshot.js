@@ -1,3 +1,9 @@
+// NOK per USD. Dated separately from the operating inputs.
+const usdNok = {
+  from: 'USD', to: 'NOK', date: '2026-12-11', rate: 9.9131,
+  source: 'https://github.com/AllRates-Today/norges-bank-exchange-rate/blob/ebcfce1ee3befb0cd468345d277fe17685fb9c5c/README.md#L35-L72'
+}
+
 // Name, currency, date, price, shares (m), sales, EBIT, cash, debt (m), beta, tax, ROIC, 3Y sales growth.
 const snapshot = {
   "EQNR": ["Equinor ASA", "NOK", "Dec 11, 2026", 366.2, 2370, 1160000, 371270, 230120, 284470, -0.6, 0.7042, 0.22940000000000002, 0.0151],
@@ -17,7 +23,16 @@ const snapshot = {
   "VAR": ["V\u00e5r Energi ASA", "NOK", "Dec 11, 2026", 42.09, 2750, 116220, 71400, 45570, 77430, -0.39, 0.7701000000000001, 0.2983, 0.1149],
   "SUBC": ["Subsea 7", "NOK", "Dec 11, 2026", 373.4, 296.15, 74320, 11420, 14440, 7400, 0.57, 0.2949, 0.1936, 0.0417],
   "BWLPG": ["BW LPG", "NOK", "Dec 11, 2026", 223.2, 151.86, 35610, 8070, 3780, 8500, 0.14, 0.0707, 0.2846, -0.44229999999999997],
-  "HAFNI": ["Hafnia", "NOK", "Dec 11, 2026", 91.35, 535.33, 26580, 6250, 2870, 9340, -0.21, 0.0012, 0.19039999999999999, -0.26920000000000005],
+  "HAFNI": ["Hafnia", "NOK", "Dec 11, 2026", 91.35, 535.33, 26580, 6250, 2870, 9340, -0.21, 0.0012, 0.19039999999999999, -0.26920000000000005, {
+    // Unconsolidated shares, outside operating income and cash. Oslo VPS dates.
+    distribution: {
+      name: 'TORM', symbol: 'TRMD', stakeShares: 20.356061,
+      announced: '2026-12-09', exDate: '2026-12-17', source: 'https://newsweb.oslobors.no/message/688436',
+      quote: 35.50, currency: 'USD', quoted: '2026-12-11', fx: usdNok,
+      priceSource: 'https://github.com/curry1004angel/us-stock-data/blob/dd2c86ce8465da251f17f1c019c96f57b5ccc646/data/prices/2026.parquet',
+      nav: 94.16, navDate: '2026-09-30', navSource: 'https://newsweb.oslobors.no/message/686774'
+    }
+  }],
   "BAKKA": ["P/F Bakkafrost", "NOK", "Dec 11, 2026", 405.4, 59.22, 10880, 2050, 761.54, 7910, 0.46, 0.2364, 0.0684, 0.1585],
   "LSG": ["Ler\u00f8y Seafood Group ASA", "NOK", "Dec 11, 2026", 44.6, 611.98, 33280, 1600, 4220, 13900, 0.52, 0.08220000000000001, 0.050199999999999995, 0.032],
   "ODF": ["Odfjell SE", "NOK", "Dec 11, 2026", 125.2, 79.19, 11520, 2040, 1590, 10980, -0.27, 0.0074, 0.1101, 0.0575],
@@ -90,9 +105,13 @@ const snapshot = {
       outlook: Array(4).fill((150 / 100) ** .25 - 1), normalMargin: .16210705,
       // Q3 note 5. Keep comparable IFRS orders separate from the headline including JVs.
       orders: {
+        end: '2026-09-30',
         lastQ4: 31562 - 21969, priorScheduledQ4: 8266, nineMonths: 29670,
         lastSeptemberForCurrentYear: 26633, scheduledQ4: 11488, scheduledNext: 51299,
         scheduledLater: 107002, total: 169788, includingJVs: 174243,
+        // Press release and management figures include proportional joint ventures.
+        management: { sales9M: 30951, intake9M: 67000, q3Sales: 11328,
+          q3Intake: 23300, q3Change: 16700, priorQ3Intake: 9500 },
         capexRate: (1918 + 256) / 29670, depreciationRate: (174 + 110) / 10842
       },
       source: 'research.html#report',
@@ -106,9 +125,10 @@ const snapshot = {
     }]
 }
 
-const closeLabel = new Intl.DateTimeFormat('en-US', {
+const dateLabel = new Intl.DateTimeFormat('en-US', {
   month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC'
-}).format(new Date(closeDate))
+})
+const closeLabel = dateLabel.format(new Date(closeDate))
 const listings = Object.fromEntries(Object.entries(snapshot).map(([ticker, values]) => {
   const [name, ccy, date, price, shares, sales, ebit, cash, debt, beta, tax, roc, growth, notes = {}] = values
   const filings = filingHistory[ticker]

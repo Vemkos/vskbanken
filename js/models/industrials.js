@@ -5,8 +5,14 @@ DCF.define({
   outlook({ margin, initialGrowth, industry, sales, notes }) {
     const book = notes.orders
     if (book) {
-      // Repeat last year's Q4 conversion and the absolute amount of sales added
-      // after September. Do not count announcements on top of this allowance.
+      // The residual is a net change against the old delivery schedule. It can
+      // include timing shifts and scope changes as well as new business.
+      const schedule = [book.scheduledQ4, book.scheduledNext, book.scheduledLater]
+      if (![...schedule, book.total, book.priorScheduledQ4, book.lastQ4, book.nineMonths,
+        book.lastSeptemberForCurrentYear].every(x => Number.isFinite(x) && x > 0) ||
+        Math.abs(schedule.reduce((a, b) => a + b) - book.total) > 1) {
+        throw new RangeError('Check the comparable delivery schedule and prior-year revenue')
+      }
       const currentYear = book.nineMonths + book.scheduledQ4 * book.lastQ4 / book.priorScheduledQ4
       const unbooked = Math.max(0, currentYear - book.lastSeptemberForCurrentYear)
       const first = book.scheduledNext + unbooked

@@ -18,6 +18,7 @@ const Diagnostics = (() => {
       return {
         provider, source, count, months, assumed: row.months == null, low, mean, high,
         pvLow: low / factor, pvMean: mean / factor, pvHigh: high / factor,
+        cashToParity: Math.max(0, m.price * factor - mean),
         position: mid.px < low / factor ? 'Below' : mid.px > high / factor ? 'Above' : 'Inside'
       }
     }
@@ -32,7 +33,29 @@ const Diagnostics = (() => {
       ...peers, median: Financials.median(Object.values(peers.ratios)),
       model: mid.px / peers.eps, comparison: primary.pvMean / peers.eps
     }
-    return { primary, second, multiples }
+    const label = { strong_buy: 'Strong buy', buy: 'Buy', hold: 'Hold', sell: 'Sell', strong_sell: 'Strong sell' }[data.rating]
+    const counts = data.ratings
+    const ratings = counts && ccy === 'USD' &&
+      [counts.Buy, counts.Hold, counts.Sell].every(n => Number.isInteger(n) && n >= 0) &&
+      counts.Buy + counts.Hold + counts.Sell > 0 ? counts : null
+    const literalBuys = ratings && Number.isInteger(data.literalBuys) &&
+      data.literalBuys >= 0 && data.literalBuys <= ratings.Buy ? data.literalBuys : null
+    const p = data.pairs
+    const pairs = ratings && p && [p.total, p.higher, p.positive, p.year].every(n => Number.isInteger(n) && n >= 0) &&
+      p.total > 0 && p.total <= ratings.Buy + ratings.Hold + ratings.Sell &&
+      p.higher <= p.total && p.positive <= Math.min(p.higher, ratings.Buy) &&
+      p.higher - p.positive <= ratings.Hold + ratings.Sell && p.year <= p.total ? p : null
+    const opinion = label ? {
+      label, ratings, literalBuys, pairs, date: archive.source.collected, url: ccy === 'USD' ? snapshot[ccy].url : snapshot.osloRatings,
+      sampleUrl: snapshot.usRatings
+    } : null
+    // Annual provider rates can include stale or special distributions.
+    // Keep this outside the DCF and skip incompatible horizons and in-kind events.
+    const d = data.dividendRate
+    const dividend = !m.distribution && primary.months === 12 && Number.isFinite(d) && d > 0
+      ? { amount: d, pv: (primary.mean + d) / (1 + equityCost), date: archive.source.collected,
+          url: ccy === 'USD' ? snapshot[ccy].url : snapshot.osloRatings } : null
+    return { primary, second, multiples, opinion, dividend }
   }
 
   // Relax only the ceiling based on past sales. Retain the sector ceiling,
@@ -47,6 +70,85 @@ const Diagnostics = (() => {
       previous: last.salesGrowth, next: mid.rows[m.forecastYears].salesGrowth,
       relaxedNext: alt.rows[m.forecastYears].salesGrowth, relaxedPx: alt.px,
       combinedPx: project({ ...relaxed, finalRate: m.rate }).px
+    }
+  }
+
+  // Keep year N operating profit and every earlier cash flow fixed. Investment
+  // for N+1 is paid in N, so release it before pricing the alternatives.
+  function maturity(m, mid) {
+    const last = mid.rows.at(-1)
+    if (!(mid.enterprise > 0 && mid.equity > 0 && last?.nopat > 0)) return null
+    const k = last.rate
+    const g = mid.stableGrowth
+    const profit = last.nopat / (m.shares * mid.discountFactor)
+    const beforeGrowth = mid.px - mid.terminal / m.shares + last.investment / (m.shares * mid.discountFactor)
+    const neutral = beforeGrowth + profit / k
+    const limit = beforeGrowth + profit * (1 + g) / (k - g)
+    const factor = (1 + g) / (1 + k)
+    // Each investment keeps earning its return. Only projects initiated after
+    // the stated number of years lose the advantage and earn the cost of capital.
+    const premium = mid.px - neutral
+    const finite = years => Math.max(0, neutral + premium * (1 - factor ** years))
+    const zeroSpread = Math.abs(premium) <= 1e-10 * Math.max(1, mid.px)
+    return {
+      reinvestment: last.investment / last.nopat,
+      neutralPx: Math.max(0, neutral), fivePx: finite(5), tenPx: finite(10),
+      limitPx: limit, premium: zeroSpread ? 0 : premium,
+      aboveLimit: m.price > limit
+    }
+  }
+
+  // A three-year CAGR may start at the last fiscal year instead of the
+  // trailing period. Translate the hypothetical FY3 endpoint to a rolling
+  // year at the same date as the base case before comparing annual paths.
+  function fiscalBasis(m, mid, project) {
+    const annual = m.filings?.annual?.at(-1)
+    const interim = m.filings?.interim
+    if (!annual || !interim || !m.history?.matched || m.salesPath || m.forecastYears !== 3 ||
+        !(mid.enterprise > 0 && mid.equity > 0 && interim.priorSales > 0 &&
+          interim.priorSales < annual.sales && interim.sales > 0)) return null
+    const share = interim.priorSales / annual.sales
+    const target = annual.sales * (1 + m.initialGrowth) ** 3
+    const nextGrowth = mid.rows[3].salesGrowth
+    const rolling = target * (1 + share * nextGrowth)
+    const factor = (rolling / m.sales) ** (1 / 3)
+    // Change only years 1–3. Keep the transition rates and capital policy.
+    const salesPath = [m.sales * factor, m.sales * factor ** 2, rolling]
+    const alt = project({ ...m, salesPath })
+    return { share, target, nextGrowth, rolling, growth: factor - 1,
+      px: alt.enterprise > 0 && alt.equity > 0 ? alt.px : null }
+  }
+
+  function investments(m, mid, evidence = investmentEvidence[m.ticker]) {
+    const period = m.filings?.interim ?? m.filings?.annual?.at(-1)
+    if (!evidence || !period || !m.history?.matched || m.ccy !== 'USD' ||
+        period.end !== evidence.end || period.accn !== evidence.accn ||
+        m.history.end !== period.end || m.distribution || m.notes.otherAssets + m.otherClaims !== 0 ||
+        ![evidence.cash, evidence.liquid, evidence.separate].every(v => Number.isFinite(v) && v >= 0) ||
+        Math.abs(evidence.cash + evidence.liquid - m.cash) > 5 || !(mid.equity > 0)) return null
+    const perShare = evidence.separate / m.shares
+    return { ...evidence, perShare, px: mid.px + perShare }
+  }
+
+  // Hold year 1 sales fixed. Higher sales require funding in the preceding
+  // year, using the same capital rules as the base DCF. Keep all later rates.
+  function drivers(m, mid, project) {
+    if (!(mid.enterprise > 0 && mid.equity > 0)) return null
+    const salesPath = mid.rows.slice(0, 3).map((r, i) => r.sales * (1 + .05 * i))
+    const trial = project({ ...m, salesPath }, {}, true)
+    // Split the change in FCFF into additional profit and additional outlays.
+    // Both flows continue at g. The balance sheet is identical in both cases.
+    const delta = key => {
+      const last = mid.rows.at(-1)
+      const change = trial.rows.at(-1)[key] - last[key]
+      const continuing = change * (1 + mid.stableGrowth) / (last.rate - mid.stableGrowth)
+      return mid.rows.reduceRight((pv, r, i) =>
+        (trial.rows[i][key] - r[key] + pv) / (1 + r.rate), continuing) / m.shares
+    }
+    return {
+      sales: trial.px, profit: delta('nopat'), spending: delta('investment'),
+      margin: m.exitMargin <= .98 ? project(m, { exitMargin: m.exitMargin + .02 }).px : null,
+      rate: m.rate > .01 && m.finalRate > m.stableGrowth + .01 ? project(m, { rate: -.01 }).px : null
     }
   }
 
@@ -130,6 +232,29 @@ const Diagnostics = (() => {
     return { status, sales, operating, margin, cfo: sum('cfo'), capex: sum('capex') }
   }
 
+  // Only the first two net-capex budgets exclude working capital. Test extra
+  // customer funding there, then unwind the entire incremental balance.
+  function workingCapital(m, mid, balances) {
+    if (!balances || !(balances.september < 0) || m.netCapexRates?.length !== 2 ||
+        m.forecastYears <= 2 || !(m.orderPlan?.currentYear > 0)) return null
+    const ratio = -balances.september / m.sales
+    const flows = mid.rows.slice(0, 2).map((r, i) =>
+      (r.sales - (i ? mid.rows[0].sales : m.orderPlan.currentYear)) * ratio)
+    const total = flows[0] + flows[1]
+    const unwind = years => {
+      let discount = 1
+      let pv = 0
+      for (let i = 0; i < 2 + years; i++) {
+        discount *= 1 + mid.rows[i].rate
+        pv += (i < 2 ? flows[i] : -total / years) / discount
+      }
+      return pv / m.shares
+    }
+    const gradual = unwind(m.forecastYears - 2)
+    return { ...balances, ratio, flows, total,
+      nextPx: mid.px + unwind(1), halfPx: mid.px + gradual / 2, gradualPx: mid.px + gradual }
+  }
+
   function orders(m, mid, { project, impliedRate, marketEV, solve, requiredRate }) {
     if (!m.orderPlan) return null
     const external = externalChecks[m.ticker]
@@ -142,10 +267,13 @@ const Diagnostics = (() => {
     const years = m.outlook.length
     const laterGrowth = years ? solve(0, .5, growth =>
       project({ ...m, outlook: Array(years).fill(growth) }).px - m.price) : null
+    const fixedSpendDelay = delay * (m.netCapexRates[0] / (1 + mid.rows[0].rate)
+      - m.netCapexRates[1] / ((1 + mid.rows[0].rate) * (1 + mid.rows[1].rate))) / m.shares
+    const delayed = project(schedule).px
     const check = {
       laterGrowth, laterSales: laterGrowth == null ? null : third * (1 + laterGrowth) ** years,
       slower: project(slower).px,
-      delayed: project(schedule).px,
+      delayed, delayedFixed: delayed - fixedSpendDelay,
       smooth: project({ ...m, salesPath: null, netCapexRates: null }).px,
       funding: project(m, { investment: .2 }).px
     }
@@ -157,7 +285,12 @@ const Diagnostics = (() => {
       const margins = mid.rows.slice(0, external.annual.length).map(r => r.operatingMargin)
       salesPath[index] = row.sales
       margins[index] = marginPath[index]
-      return { year: row.year, px: project({ ...m, salesPath, marginPath: margins }).px }
+      // Change sales first, then the margin on the entire external sales base.
+      // This convention assigns the interaction to the margin contribution.
+      const original = mid.rows[index]
+      const salesEffect = (row.sales - original.sales) * original.operatingMargin
+      const marginEffect = row.ebit - row.sales * original.operatingMargin
+      return { year: row.year, salesEffect, marginEffect, px: project({ ...m, salesPath, marginPath: margins }).px }
     })
     const withEstimates = {
       ...m, salesPath: [...external.annual.map(row => row.sales), third], marginPath
@@ -194,11 +327,14 @@ const Diagnostics = (() => {
       ((requiredRate - m.weight * m.debtCost) / (1 - m.weight) - m.rf - (m.notes.countryPremium ?? 0)) / m.erp
     return {
       ...check, external, byYear, risk, impliedBeta, externalPx: reset.px,
+      deliveries: OrderChecks.deliveries(m, mid, external.annual, project),
+      segmentMix: OrderChecks.segmentMix(m, mid, external, project),
+      workingCapital: workingCapital(m, mid, external.workingCapital),
       marginCases: [reset, taper, sustained].map(beyond),
       sustainedPx: sustained.px, sustainedRate: impliedRate(marketEV, sustained),
       priorRatePx: project({ ...m, rate: external.historicalWacc, finalRate: external.historicalWacc }).px
     }
   }
 
-  return { equityCash, orders, quarters, salesMix, targets, transition }
+  return { drivers, equityCash, fiscalBasis, investments, maturity, orders, quarters, salesMix, targets, transition }
 })()

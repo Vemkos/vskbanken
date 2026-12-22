@@ -2,6 +2,18 @@
 // Existing research sources and thesis assumptions for comparison only.
 const externalChecks = {
   KOG: {
+    // Q3 working capital, NOK m, including contract balances. See research.html#cashReview.
+    workingCapital: { september: -10997, decemberPrior: -13511 },
+    // Q3 report, note 5 and segment tables transcribed in research.html.
+    // Gross segment amounts, before other items and eliminations, NOK m.
+    mix: {
+      end: '2026-09-30', adjustments: [-350, -72],
+      segments: [
+        { name: 'Defence Systems', sales: 19161, ebit: 3746, nineSales: 14607, nineEbit: 2805, next: 29727, later: 50243 },
+        { name: 'Missiles & Aerostructures', sales: 12629, ebit: 1872, nineSales: 9654, nineEbit: 1418, next: 17764, later: 53358 },
+        { name: 'Discovery', sales: 8655, ebit: 1393, nineSales: 6363, nineEbit: 996, next: 4157, later: 3473 }
+      ]
+    },
     annual: [{ year: 2027, sales: 67291, ebit: 11759 }, { year: 2028, sales: 88361, ebit: 16243 }],
     target: {
       months: 12, count: 11, mean: 414.45, low: 320, high: 554, collected: '2026-12-11',
@@ -49,8 +61,29 @@ const businessLines = {
   }
 }
 
+// Compare cash and securities in the same balance sheet with the stored cash
+// amount. Separate holdings are book-value sensitivities only (USD millions).
+const investmentEvidence = {
+  AAPL: { end: '2026-09-26', accn: '0000320193-26-000026', cash: 36305, liquid: 20417 + 80213,
+    separate: 0, label: 'The cash input already includes both current and non-current marketable securities.' },
+  AMZN: { end: '2026-09-30', accn: '0001018724-26-000040', cash: 55783, liquid: 58443,
+    separate: 143700, label: 'Private equity investments outside the equity method, principally preferred stakes.' },
+  MSFT: { end: '2026-09-30', accn: '0001193125-26-436133', cash: 20281, liquid: 44228,
+    separate: 37808, label: 'Equity and other investments outside cash and short-term investments.' },
+  META: { end: '2026-09-30', accn: '0001628280-26-066773', cash: 11222, liquid: 71227,
+    separate: 32624, label: 'Non-marketable equity investments, including equity-method ventures.' },
+  GOOGL: { end: '2026-09-30', accn: '0001652044-26-000084', cash: 56334, liquid: 208764,
+    separate: 135230, label: 'Non-marketable securities including equity-method investments.' },
+  AMD: { end: '2026-09-26', accn: '0000002488-26-000191', cash: 7404, liquid: 8372,
+    separate: 1900, label: 'Non-marketable equity securities and other instruments, rounded to USD 0.1bn.' }
+}
+
 const reviewFocus = {
-  KOG: 'Check delivery dates, advances and the cost of new capacity. The starting accounts exclude Maritime. A growing order book improves visibility but says little about free cash per contract.',
+  KOG: 'The 2028 sales estimate interpolates between 2027 and the 2029 ambition. The company groups all deliveries from 2028 onward. Check the split, contract margins and the cost of new capacity in the order analysis below.',
+  AKSO: 'Reconcile the 20% SLB OneSubsea stake with earnings before valuing it separately. The cash definition including liquid funds may differ from cash less debt in the DCF.',
+  SUBC: 'Reconcile vessel utilisation and depreciation to the adjusted EBITDA outlook. The valuation reflects the standalone business and excludes merger synergies.',
+  TGS: 'Check the effect of the well data disposal on trailing revenue and profit. Multi-client data investment and a survey contract can generate cash on very different schedules.',
+  VEI: 'Check execution dates, inflation clauses and the margins on fixed-price work. Public contract values can already be in the last quarterly order book.',
   KMAR: 'Check aftermarket margins, the cost of the Berg Propulsion acquisition and whether cash is available to shareholders. The September balance sheet predates completion on 1 October.',
   AAPL: 'Separate device replacement cycles from recurring services. Check whether the services mix can support both growth and a higher margin after platform costs. Buybacks reduce the share count without raising operating income.',
   AKVA: 'Check how fast large equipment orders convert to revenue and cash. Compare customer advances with the inventory and installation work required before delivery.',
@@ -62,7 +95,7 @@ const reviewFocus = {
   BWLPG: 'Check whether the sales outlook and the starting revenue include the same product trading activity. Compare freight earnings per vessel with charter cover and fleet value before extrapolating a contraction.',
   COST: 'Separate membership fee income from the merchandise margin. Check renewal rates, warehouse openings and the capital tied up before a new location reaches mature sales.',
   DIS: 'Reconcile reported operating profit with segment adjustments. Content production can absorb cash well before the related expense appears in earnings.',
-  HAFNI: 'Reconcile reported revenue with freight income after voyage costs. Compare spot and time-charter exposure and the fleet’s market value with debt before assuming permanent loss of earnings.',
+  HAFNI: 'The sales forecast implies a decline of about 61% in three years. Check whether it refers to gross revenue or freight earnings after voyage costs. Compare vessel values, charter cover and net debt before extrapolating the decline.',
   HEX: 'Test whether existing factories can absorb higher volumes without another round of investment. Low utilisation and the timing of deliveries can make a constant capital budget misleading.',
   IBM: 'Separate customer financing receivables and their funding from operating debt. Check how much of software growth depends on acquisitions and how much comes from renewals.',
   INTC: 'The five-year average includes loss years. Compare factory utilisation, external foundry sales, government support and cash needed to complete plants before assuming a recovery.',

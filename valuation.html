@@ -93,6 +93,22 @@ article:first-child,.dark{background:rgba(16,62,52,.96)}
 #growth-test input{width:100%;margin:6px 0}
 #growth-test label{color:#185346;font-size:14px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:3px 8px}
 #growth-test output{float:none}
+#intake-check label{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;font-size:14px;gap:6px}
+#intake-pace{display:block;width:100%;margin:10px 0;accent-color:#11644f}
+#intake-result{color:#105442;font-weight:600}
+#order-notices .announcements{margin:14px 0;padding:0;list-style:none}
+#order-notices li{display:grid;grid-template-columns:7em 1fr auto;gap:5px 14px;padding:12px 0;border-top:1px solid #cddfd6;font-size:14px;line-height:1.5}
+#order-notices li:last-child{border-bottom:1px solid #cddfd6}
+#order-notices li a{font-variant-numeric:tabular-nums}
+#order-notices li strong{color:#115747;text-align:right}
+#answer :is(#order-margins,#fiscal-basis) :is(th,td:first-child){white-space:normal}
+@media(max-width:680px){
+  #order-notices li{grid-template-columns:1fr auto}
+  #order-notices li div{grid-column:1/-1;grid-row:2}
+  #order-notices li strong{font-size:13px}
+}
+#answer #contract-check th,#answer #delivery-check th{white-space:normal}
+#answer #delivery-check td:first-child{white-space:normal}
 #lab details{margin:0}
 #lab input{margin:4px 0 12px}
 #lab label{margin:4px 0;font-weight:500}
@@ -125,6 +141,7 @@ article:first-child,.dark{background:rgba(16,62,52,.96)}
 #answer #analyst-comparison th,#answer #analyst-comparison td:first-child{white-space:normal}
 @media(max-width:420px){
   #answer #transition-test :is(td,th),#answer #analyst-comparison :is(td,th){padding:8px 3px;font-size:12px}
+  #answer #order-margins :is(td,th){padding:8px 2px;font-size:clamp(11px,3.4vw,12px)}
 }
 #answer table{line-height:1.4}
 .auto{margin:16px 0}.auto .grid{align-items:start}.auto h3{margin:8px 0}.auto td,.auto th{white-space:nowrap;padding:9px 6px}.auto tr.focus{background:#cce8db;font-weight:600}.auto .scroll{min-width:0}.track{background:#cedeD5;border-radius:6px;overflow:hidden;height:10px;margin:6px 0 14px}.track i{display:block;height:100%;background:#19644f}.auto details{margin-top:16px}.auto summary{cursor:pointer}.auto a{color:#155345}.auto small{display:block;margin-bottom:6px}
@@ -149,8 +166,9 @@ article:first-child,.dark{background:rgba(16,62,52,.96)}
       <li>Norwegian 10-year government bond yield · <a href="https://uk.investing.com/rates-bonds/norway-10-year-bond-yield-historical-data">Investing.com</a></li>
       <li><a href="https://github.com/Vemkos/vskbanken/blob/main/FINANCIALS.md">Model assumptions, company reports and data sources</a>. Figures are dated snapshots and may differ from live market data.</li>
       <li><a href="https://github.com/Vemkos/vskbanken/blob/main/FINANCIALS.md#closing-prices-and-market-risk">Closing price checks, betas and quarterly sources</a></li>
-      <li><a href="https://github.com/Vemkos/vskbanken/blob/main/reviews/2026-12-14.md">Review of Kongsberg, Apple and large valuation gaps</a> · <a href="reviews/2026-12-14.csv" download>Download the 77-company comparison (CSV)</a></li>
-      <li><a href="https://github.com/Vemkos/vskbanken/blob/main/reviews/2026-12-14-comparisons.md">Why our estimates differ from analyst targets</a> · <a href="reviews/2026-12-14-comparisons.csv" download>Analyst targets and model assumptions (CSV)</a> · <a href="reviews/2026-12-14-beta.csv" download>Historical beta checks (CSV)</a>. Targets are available for 48 of the 77 companies. Dates and providers vary.</li>
+      <li><a href="reviews/2026-12-20.md">Review of order books, margins and analyst estimates</a> · <a href="reviews/2026-12-20.csv" download>All 77 valuations (CSV)</a> · <a href="reviews/2026-12-20-orders.csv" download>Selected Oslo announcements (CSV)</a></li>
+      <li><a href="reviews/2026-12-20-comparisons.csv" download>Analyst targets for 48 companies and model tests (CSV)</a> · <a href="reviews/2026-12-20-ratings.csv" download>US ratings and paired targets by firm (CSV)</a>. Coverage is partial. Dates and providers vary.</li>
+      <li><a href="reviews/2026-12-20-theory.csv" download>Order coverage and investment checks (CSV)</a> · <a href="reviews/2026-12-20-growth.csv" download>Historical sales tests (CSV)</a> · <a href="reviews/2026-12-14-beta.csv" download>Historical beta checks (CSV)</a></li>
     </ul>
   </details>
 </div>
@@ -166,28 +184,30 @@ article:first-child,.dark{background:rgba(16,62,52,.96)}
 <script src="js/data/filings.js"></script>
 <script src="js/data/esef.js"></script>
 <script src="js/data/market.js"></script>
-<script src="js/data/snapshot.js"></script>
+<script src="js/data/snapshot.js?v=20261222-orders"></script>
 <script src="js/data/industries.js"></script>
-<script src="js/financials.js"></script>
-<script src="js/dcf.js?v=20261214-analysts"></script>
-<script src="js/models/industrials.js"></script>
+<script src="js/financials.js?v=20261222-orders"></script>
+<script src="js/dcf.js?v=20261222-orders"></script>
+<script src="js/models/industrials.js?v=20261222-orders"></script>
 <script src="js/models/engineering.js"></script>
 <script src="js/models/infrastructure.js"></script>
 <script src="js/models/healthcare.js"></script>
 <script src="js/models/energy.js"></script>
 <script src="js/models/materials.js"></script>
-<script src="js/models/offshore.js"></script>
-<script src="js/models/shipping.js"></script>
+<script src="js/models/offshore.js?v=20261222-orders"></script>
+<script src="js/models/shipping.js?v=20261222-orders"></script>
 <script src="js/models/seafood.js"></script>
 <script src="js/models/semiconductors.js"></script>
 <script src="js/models/software.js"></script>
 <script src="js/models/payments.js"></script>
 <script src="js/models/consumer.js"></script>
 <script src="js/models/retail.js"></script>
-<script src="js/data/review.js?v=20261214-analysts"></script>
-<script src="js/data/analysts.js?v=20261214-analysts"></script>
-<script src="js/diagnostics.js?v=20261214-analysts"></script>
-<script src="js/valuation.js?v=20261214-analysts"></script>
+<script src="js/data/review.js?v=20261222-orders"></script>
+<script src="js/data/analysts.js?v=20261222-orders"></script>
+<script src="js/data/orders.js?v=20261222-orders"></script>
+<script src="js/orders.js?v=20261222-orders"></script>
+<script src="js/diagnostics.js?v=20261222-orders"></script>
+<script src="js/valuation.js?v=20261222-orders"></script>
 <script>
 (() => {
   const input = document.querySelector('#symbol');

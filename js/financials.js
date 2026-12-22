@@ -63,6 +63,43 @@ const Financials = (() => {
     return { snapshotDebt: debt, debt: borrowings, otherClaims: minorities + preferred, bridge: b }
   }
 
+  // An announced in-kind distribution belongs to buyers only until the local
+  // ex-date. Never carry a stale mark or FX rate over to a new valuation date.
+  function distribution({ ccy, date, notes }, ticker) {
+    const d = notes?.distribution
+    if (!d || !d.symbol || d.symbol === ticker || d.fx?.to !== ccy || d.fx.from !== d.currency ||
+        ![d.announced, d.exDate, d.quoted].every(validEnd) ||
+        d.quoted !== d.fx.date || d.announced > d.quoted || d.quoted >= d.exDate ||
+        dateLabel.format(new Date(d.quoted)) !== date ||
+        ![d.stakeShares, d.quote, d.fx.rate].every(v => Number.isFinite(v) && v > 0)) return null
+    return { ...d, value: d.stakeShares * d.quote * d.fx.rate }
+  }
+
+  // Reported EBIT can be available even where sales are not tagged consistently.
+  function operatingSeries(esef, currency, asOf) {
+    const annual = esef?.annual
+    if (esef?.scope || !annual || annual.length < 4 || !annual.every((r, i) =>
+      !r.flag && r.ccy === currency && Number.isFinite(r.operating) && validEnd(r.end) &&
+      r.end < asOf && (!i || yearApart(annual[i - 1].end, r.end))
+    )) return null
+    return annual.map(r => r.operating)
+  }
+
+  // A December snapshot can use guidance for the following calendar year.
+  // Never roll the same guidance or translation rate into a later snapshot.
+  function yearAhead({ date, ccy }, data, fx = usdNok) {
+    if (!data || data.snapshot !== closeDate || date !== closeLabel || !validEnd(data.asOf) ||
+        data.asOf > closeDate || closeDate.slice(5, 7) !== '12' ||
+        data.year !== Number(closeDate.slice(0, 4)) + 1 || data.guidance?.length !== 2 ||
+        !data.guidance.every(v => Number.isFinite(v) && v > 0) ||
+        data.guidance[0] > data.guidance[1]) return null
+    const rate = data.ccy === ccy ? 1 : fx?.from === data.ccy && fx.to === ccy &&
+      fx.date === closeDate ? fx.rate : null
+    if (!Number.isFinite(rate) || rate <= 0) return null
+    const [low, high] = data.guidance.map(v => v * rate)
+    return { ...data, rate, low, high, first: (low + high) / 2 }
+  }
+
   function recentMargin({ quarters }, revenue, operating, end) {
     if (quarters?.length !== 4 || quarters.at(-1).end !== end) return null
     const complete = quarters.every((r, i) => {
@@ -121,5 +158,5 @@ const Financials = (() => {
     return (cfo - capex - sbc + interest * (1 - shield)) / sales
   }
 
-  return { median, operatingInputs, balanceSheet, tangibleCapital, cashProxy }
+  return { median, operatingInputs, balanceSheet, distribution, operatingSeries, yearAhead, tangibleCapital, cashProxy }
 })()
