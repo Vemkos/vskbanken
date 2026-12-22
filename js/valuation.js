@@ -608,7 +608,7 @@
 
   function deliveryPanel(m, mid, test) {
     if (!test) return ''
-    const { schedule, base, external, ratio, permanentPx, temporaryPx } = test
+    const { schedule, base, external, ratio, permanentPx, temporaryPx, prebookGrowth, preserveGrowth } = test
     const { orders } = m.notes
     const amount = n => num(n / 1000)
     return `<p>Using the external sales figures in 2027–28 and keeping our margins gives <b>NOK ${num(temporaryPx)}</b> per share. If the ${pct(ratio - 1)} difference in 2028 sales persists into every later year, value reaches <b>NOK ${num(permanentPx)}</b>. That case exceeds both company ambitions by the same percentage.</p>
@@ -627,13 +627,19 @@
       <details id="intake-check">
         <summary>Can new orders sustain the sales plan?</summary>
         <p>The first nine months brought in NOK ${amount(orders.management.intake9M)}bn of orders including joint ventures. Keeping that pace gives ${amount(schedule.annualised)}bn a year. Maintaining the September backlog through 2033 requires an average of <b>${amount(schedule.flatBook)}bn a year</b> if sales follow the plan.</p>
-        <label for="intake-pace">Annual order intake · % of nine-month pace
+        <label for="intake-pace">Starting intake · % of nine-month pace
           <output for="intake-pace" id="intake-label"></output>
         </label>
         <input id="intake-pace" type="range" min="0" max="200" value="100" step="1">
+        <label for="intake-growth">Annual change in orders from 2027
+          <output for="intake-growth" id="intake-growth-label"></output>
+        </label>
+        <input id="intake-growth" type="range" min="-20" max="20" value="0" step="0.1">
+        <button id="intake-reset" type="button">Reset order assumptions</button>
         <div id="intake-result" aria-live="polite"></div>
         <div id="intake-table"></div>
         <p id="delivery-floor"></p>
+        ${prebookGrowth == null || preserveGrowth == null ? '' : `<p>Starting at the reported nine-month pace, order growth of <b>${pct(prebookGrowth)} a year</b> through 2032 would leave enough work in total to cover 2033 sales at the start of that year. Growth of <b>${pct(preserveGrowth)} a year</b> through 2033 would restore September’s backlog at year end. These are two separate thresholds. Actual delivery dates are unknown.</p>`}
         <p class="muted">Even using up the entire backlog by the end of 2033 requires an average of ${amount(schedule.minimumPace)}bn in new orders a year. To win all the work by the end of 2032 would require ${amount(schedule.priorYearPace)}bn a year through 2032. Both figures assume every necessary contract can be delivered on time.</p>
         <p class="muted">Start with ${amount(orders.includingJVs)}bn including joint ventures. Add orders and subtract sales, using one quarter of annual intake for Q4. We scale IFRS sales by ${num(orders.management.sales9M)} / ${num(orders.nineMonths)} to match management’s reporting basis. Negative figures show demand missing from the plan. A positive balance cannot guarantee delivery on time.</p>
         <p class="muted">Reported Q3 backlog rose by about ${amount(orders.management.q3Change)}bn. Orders less revenue explain ${amount(orders.management.q3Intake - orders.management.q3Sales)}bn. The residual of about ${amount(schedule.q3Residual)}bn remains unexplained. Currency effects, acquisitions and revisions need separate evidence. This test assumes no further adjustments and leaves the DCF unchanged.</p>
@@ -643,14 +649,17 @@
   function connectIntake(m, mid) {
     const slider = root.querySelector('#intake-pace')
     if (!slider) return
+    const growth = root.querySelector('#intake-growth')
     const start = OrderChecks.balance(m, mid)
     const bn = n => num(n / 1000)
     const update = () => {
       const pace = Number(slider.value)
-      const test = OrderChecks.balance(m, mid, start.annualised * pace / 100)
+      const test = OrderChecks.balance(m, mid, start.annualised * pace / 100, Number(growth.value) / 100)
       const text = pace + '% · NOK ' + bn(test.intake) + 'bn'
       root.querySelector('#intake-label').textContent = text
       slider.setAttribute('aria-valuetext', text)
+      root.querySelector('#intake-growth-label').textContent = pct(test.annualGrowth)
+      growth.setAttribute('aria-valuetext', pct(test.annualGrowth))
       root.querySelector('#intake-result').textContent = test.firstShortfall
         ? `At this pace the first shortfall appears in ${test.firstShortfall}.`
         : `At this pace, NOK ${bn(test.path.at(-1).closing)}bn of orders remain at the end of 2033.`
@@ -663,6 +672,12 @@
         : `Even if all NOK ${bn(test.path.at(-2).closing)}bn outstanding at the start of 2033 converts that year, at least NOK ${bn(test.sameYear)}bn must be won and recognised in 2033. That is ${pct(test.sameYearShare)} of that year’s new orders.`
     }
     slider.addEventListener('input', update)
+    growth.addEventListener('input', update)
+    root.querySelector('#intake-reset').addEventListener('click', () => {
+      slider.value = slider.defaultValue
+      growth.value = growth.defaultValue
+      update()
+    })
     update()
   }
 

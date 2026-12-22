@@ -109,7 +109,7 @@ const OrderChecks = (() => {
   // Sales budgets are IFRS. Intake, opening backlog and the published
   // ambitions include proportional JV figures. Compare flows only after
   // converting the sales path back to that same management scope.
-  function balance(m, mid, annualIntake) {
+  function balance(m, mid, annualIntake, annualGrowth = 0) {
     const book = m.notes.orders
     const a = book?.management
     if (!m.orderPlan || !a || book.end !== '2026-09-30' || m.date !== closeLabel ||
@@ -117,6 +117,7 @@ const OrderChecks = (() => {
     const annualised = a.intake9M / .75
     const intake = annualIntake ?? annualised
     if (!Number.isFinite(intake) || intake < 0) throw new RangeError('Check annual order intake')
+    if (!Number.isFinite(annualGrowth) || annualGrowth <= -1) throw new RangeError('Check order growth')
     const conversion = a.sales9M / book.nineMonths
     const q4 = m.orderPlan.currentYear - book.nineMonths
     const sales = [q4, ...mid.rows.slice(0, m.forecastYears).map(r => r.sales)]
@@ -126,7 +127,10 @@ const OrderChecks = (() => {
     let closing = book.includingJVs
     const path = sales.map((amount, i) => {
       const revenue = amount * conversion
-      const orders = intake * (i ? 1 : .25)
+      // Q4 is one quarter at the starting pace. Apply the first full-year
+      // change in 2027. Growth is in awards, never in recognised revenue.
+      const orders = intake * (i ? (1 + annualGrowth) ** i : .25)
+      if (!Number.isFinite(orders)) throw new RangeError('Check annual order intake and growth')
       closing = clean(closing + orders - revenue)
       // A negative balance shows a shortfall. Never cap it at zero or turn
       // it into negative reported orders in a subsequent period.
@@ -143,15 +147,15 @@ const OrderChecks = (() => {
     const sameYear = firstShortfall == null ? Math.max(0, clean(last.revenue - path.at(-2).closing)) : null
     const required = Math.max(0, total - book.includingJVs)
     return {
-      path, intake, annualised, conversion, flatBook: total / duration,
+      path, intake, annualGrowth, annualised, conversion, flatBook: total / duration,
       minimumPace: required / duration, priorYearPace: required / (duration - 1),
-      sameYear, sameYearShare: sameYear == null || !intake ? null : sameYear / intake,
+      sameYear, sameYearShare: sameYear == null || !last.orders ? null : sameYear / last.orders,
       q3Residual: a.q3Change - a.q3Intake + a.q3Sales,
       firstShortfall
     }
   }
 
-  function deliveries(m, mid, external, project) {
+  function deliveries(m, mid, external, project, solve) {
     const book = m.notes.orders
     const schedule = balance(m, mid)
     if (!schedule || external.length !== 2 || !external.every((r, i) =>
@@ -168,8 +172,18 @@ const OrderChecks = (() => {
       laterShare: (y2 - m.orderPlan.unbooked) / book.scheduledLater
     })
     const ratio = alt2 / second
+    // Start both comparisons at the annualised nine-month intake. One
+    // needs a year's sales available on 1 January. The other restores
+    // September's book on 31 December. Reject an earlier negative balance.
+    function threshold(index, target) {
+      const scenario = g => balance(m, mid, schedule.annualised, g)
+      const rate = solve(-.2, .2, g => scenario(g).path.at(index).closing - target)
+      return rate != null && scenario(rate).firstShortfall == null ? rate : null
+    }
     return {
       schedule, base: demand(first, second), external: demand(alt1, alt2),
+      prebookGrowth: threshold(-2, schedule.path.at(-1).revenue),
+      preserveGrowth: threshold(-1, book.includingJVs),
       temporaryPx: value([alt1, alt2, third]), ratio,
       permanentPx: value([alt1, alt2, third * ratio])
     }

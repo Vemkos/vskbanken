@@ -59,6 +59,8 @@ function diagnostics(ticker) {
     minimum_pace_if_all_won_by_2032_m: dec(schedule?.priorYearPace),
     minimum_2033_same_year_m: dec(schedule?.sameYear),
     minimum_2033_same_year_share_of_intake_pct: pct(schedule?.sameYearShare),
+    intake_growth_for_2033_sales_won_by_2032_pct: pct(delivery?.prebookGrowth),
+    intake_growth_for_flat_backlog_2033_pct: pct(delivery?.preserveGrowth),
     external_sales_only: dec(delivery?.temporaryPx), external_sales_gap_persists: dec(delivery?.permanentPx),
     sales_effect_2028_ebit_m: dec(orderCheck?.byYear?.[1].salesEffect),
     margin_effect_2028_ebit_m: dec(orderCheck?.byYear?.[1].marginEffect),

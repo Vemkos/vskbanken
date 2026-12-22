@@ -56,6 +56,40 @@ test('KOG distinguishes intake from scheduled work and reconciles the opening ma
   assert.throws(() => DCF.assumptions('KOG', { ...listings, KOG: broken }), /delivery schedule/)
 })
 
+test('growing bookings change coverage, without changing the sales plan or value', () => {
+  const m = input('KOG')
+  const { mid, checks: { orderCheck: { deliveries: d } } } = DCF.analyze(m)
+  const { schedule, prebookGrowth, preserveGrowth } = d
+  const at = growth => OrderChecks.balance(m, mid, schedule.annualised, growth)
+  const two = at(.02)
+  close(two.path[0].orders, 67000 / 3)
+  for (const [i, row] of two.path.entries()) {
+    if (i) close(row.orders, 67000 / .75 * 1.02 ** i)
+    close(row.revenue, schedule.path[i].revenue)
+  }
+  close(two.sameYear, 15826.105451)
+  close(two.sameYearShare, two.sameYear / two.path.at(-1).orders)
+  close(two.sameYearShare, .15422661032)
+  close(prebookGrowth, .02779249833)
+  close(preserveGrowth, .05037489940)
+  const ready = at(prebookGrowth), steady = at(preserveGrowth)
+  close(ready.path.at(-2).closing, 150000)
+  assert.equal(ready.sameYear, 0)
+  assert.ok(at(prebookGrowth - .00001).sameYear > 0)
+  close(steady.path.at(-1).closing, 174243)
+  assert.ok(at(preserveGrowth - .00001).path.at(-1).closing < 174243)
+  assert.equal(at(-.02).firstShortfall, 2033)
+  assert.equal(at(-.02).sameYearShare, null)
+  assert.equal(OrderChecks.balance(m, mid, 0, .2).firstShortfall, 2029)
+  for (const invalid of [-1, -2, NaN, Infinity]) assert.throws(() => at(invalid), /order growth/)
+  const { diagnostics } = require('../scripts/theory-report')
+  const report = diagnostics('KOG')
+  assert.equal(report.intake_growth_for_2033_sales_won_by_2032_pct, '2.7792')
+  assert.equal(report.intake_growth_for_flat_backlog_2033_pct, '5.0375')
+  assert.equal(diagnostics('KMAR').intake_growth_for_flat_backlog_2033_pct, '')
+  close(base(m).px, mid.px)
+})
+
 test('later work enters only once, and changing sales levels is distinct from changing margin', () => {
   const m = input('KOG')
   const { mid, checks: { orderCheck: c } } = DCF.analyze(m)

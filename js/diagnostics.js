@@ -327,7 +327,7 @@ const Diagnostics = (() => {
       ((requiredRate - m.weight * m.debtCost) / (1 - m.weight) - m.rf - (m.notes.countryPremium ?? 0)) / m.erp
     return {
       ...check, external, byYear, risk, impliedBeta, externalPx: reset.px,
-      deliveries: OrderChecks.deliveries(m, mid, external.annual, project),
+      deliveries: OrderChecks.deliveries(m, mid, external.annual, project, solve),
       segmentMix: OrderChecks.segmentMix(m, mid, external, project),
       workingCapital: workingCapital(m, mid, external.workingCapital),
       marginCases: [reset, taper, sustained].map(beyond),
