@@ -162,7 +162,7 @@ const OrderChecks = (() => {
         r.year === 2027 + i && positive(r.sales))) return null
     const [first, second, third] = mid.rows.map(r => r.sales)
     const [alt1, alt2] = external.map(r => r.sales)
-    const value = salesPath => project({ ...m, salesPath }).px
+    const alternative = project({ ...m, salesPath: [alt1, alt2, third] }, {}, true)
     const demand = (y1, y2) => ({
       // Count the entire 2028+ bucket once, even in this most generous case.
       extra27: y1 - book.scheduledNext,
@@ -175,17 +175,22 @@ const OrderChecks = (() => {
     // Start both comparisons at the annualised nine-month intake. One
     // needs a year's sales available on 1 January. The other restores
     // September's book on 31 December. Reject an earlier negative balance.
-    function threshold(index, target) {
-      const scenario = g => balance(m, mid, schedule.annualised, g)
+    function threshold(plan, index, target) {
+      const scenario = g => balance(m, plan, schedule.annualised, g)
       const rate = solve(-.2, .2, g => scenario(g).path.at(index).closing - target)
       return rate != null && scenario(rate).firstShortfall == null ? rate : null
     }
+    // Both cases rejoin the same plan in 2029, so the last year's
+    // sales and the initial backlog to be restored are the same.
+    const rates = plan => ({
+      prebookGrowth: threshold(plan, -2, schedule.path.at(-1).revenue),
+      preserveGrowth: threshold(plan, -1, book.includingJVs)
+    })
     return {
-      schedule, base: demand(first, second), external: demand(alt1, alt2),
-      prebookGrowth: threshold(-2, schedule.path.at(-1).revenue),
-      preserveGrowth: threshold(-1, book.includingJVs),
-      temporaryPx: value([alt1, alt2, third]), ratio,
-      permanentPx: value([alt1, alt2, third * ratio])
+      schedule, base: demand(first, second), ...rates(mid),
+      external: { ...demand(alt1, alt2), ...rates(alternative) },
+      temporaryPx: alternative.px, ratio,
+      permanentPx: project({ ...m, salesPath: [alt1, alt2, third * ratio] }).px
     }
   }
 

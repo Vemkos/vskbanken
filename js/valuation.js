@@ -639,7 +639,13 @@
         <div id="intake-result" aria-live="polite"></div>
         <div id="intake-table"></div>
         <p id="delivery-floor"></p>
-        ${prebookGrowth == null || preserveGrowth == null ? '' : `<p>Starting at the reported nine-month pace, order growth of <b>${pct(prebookGrowth)} a year</b> through 2032 would leave enough work in total to cover 2033 sales at the start of that year. Growth of <b>${pct(preserveGrowth)} a year</b> through 2033 would restore September’s backlog at year end. These are two separate thresholds. Actual delivery dates are unknown.</p>`}
+        <h3>How quickly would orders need to grow?</h3>
+        <p>Both tests start at the reported nine-month pace. The external case uses different sales in 2027 and 2028, then returns to the same plan. Each row solves for annual growth in new orders from 2027.</p>
+        ${table(['Goal', 'Model', 'External sales'], [
+          ['Cover 2033 sales with orders by end of 2032', pct(prebookGrowth), pct(external.prebookGrowth)],
+          ['Restore September’s backlog at end of 2033', pct(preserveGrowth), pct(external.preserveGrowth)]
+        ])}
+        <p class="muted">These thresholds are independent of the sliders. They measure total amounts. We lack a delivery schedule for individual orders.</p>
         <p class="muted">Even using up the entire backlog by the end of 2033 requires an average of ${amount(schedule.minimumPace)}bn in new orders a year. To win all the work by the end of 2032 would require ${amount(schedule.priorYearPace)}bn a year through 2032. Both figures assume every necessary contract can be delivered on time.</p>
         <p class="muted">Start with ${amount(orders.includingJVs)}bn including joint ventures. Add orders and subtract sales, using one quarter of annual intake for Q4. We scale IFRS sales by ${num(orders.management.sales9M)} / ${num(orders.nineMonths)} to match management’s reporting basis. Negative figures show demand missing from the plan. A positive balance cannot guarantee delivery on time.</p>
         <p class="muted">Reported Q3 backlog rose by about ${amount(orders.management.q3Change)}bn. Orders less revenue explain ${amount(orders.management.q3Intake - orders.management.q3Sales)}bn. The residual of about ${amount(schedule.q3Residual)}bn remains unexplained. Currency effects, acquisitions and revisions need separate evidence. This test assumes no further adjustments and leaves the DCF unchanged.</p>

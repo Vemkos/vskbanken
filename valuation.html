@@ -109,8 +109,8 @@ article:first-child,.dark{background:rgba(16,62,52,.96)}
   #order-notices li div{grid-column:1/-1;grid-row:2}
   #order-notices li strong{font-size:13px}
 }
-#answer #contract-check th,#answer #delivery-check th{white-space:normal}
-#answer #delivery-check td:first-child{white-space:normal}
+#answer :is(#contract-check,#delivery-check,#intake-check) th{white-space:normal}
+#answer :is(#delivery-check,#intake-check) td:first-child{white-space:normal}
 #lab details{margin:0}
 #lab input{margin:4px 0 12px}
 #lab label{margin:4px 0;font-weight:500}
