@@ -6,6 +6,8 @@ A portfolio of finance projects, tools, and experiments. [Visit VSKBank](https:/
 
 Explore discounted cash flow estimates for 77 companies. The [sector files](js/models/) set the operating assumptions, [financials.js](js/financials.js) checks reported periods and [dcf.js](js/dcf.js) calculates cash flows. The same code runs in the browser and the command-line review.
 
+The 22 December 2026 review uses the 11 December close. Read the [Norwegian report (PDF)](reviews/VSKBank-modellgjennomgang-2026-12-22.pdf), test assumptions in the [Norwegian workbook (Excel)](reviews/VSKBank-ordrer-og-kursmaal-2026-12-22.xlsx) or [download Research for offline use (HTML)](https://github.com/Vemkos/vskbanken/raw/main/reviews/VSKBank-Research-2026-12-22.html).
+
 - [Sources, formulas and model limits](FINANCIALS.md)
 - [20–22 December review of orders, margins and analyst ratings](reviews/2026-12-20.md) · [77 valuations](reviews/2026-12-20.csv) · [48 target comparisons](reviews/2026-12-20-comparisons.csv)
 - [Contract announcements](reviews/2026-12-20-orders.csv) · [Ratings by firm](reviews/2026-12-20-ratings.csv) · [Capital and delivery checks](reviews/2026-12-20-theory.csv) · [Historical sales tests](reviews/2026-12-20-growth.csv)
