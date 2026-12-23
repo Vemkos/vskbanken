@@ -2,14 +2,16 @@
 // Cross sections are in metres, from the front splitter to the tail.
 function makeCar(id, ghost=false) {
   const T=THREE, spec=Drift.cars[id], root=new T.Group()
+  const body=new T.Group()
+  root.add(body)
   const paint=new T.MeshStandardMaterial({color:spec.paint,metalness:.5,roughness:.26})
   const trim=new T.MeshStandardMaterial({color:0x13191e,roughness:.42})
   const glass=new T.MeshStandardMaterial({color:0x19293b,metalness:.85,roughness:.16})
   const alloy=new T.MeshStandardMaterial({color:0x9ba7a7,metalness:.64,roughness:.36})
   const tyre=new T.MeshStandardMaterial({color:0x151619,roughness:.88})
   const light=c=>new T.MeshBasicMaterial({color:c})
-  const brake=light(0xff2532), led=light(0xff9475)
-  function mesh(shape,mat,x=0,y=0,z=0,parent=root) {
+  const brake=light(0xff2532), led=light(0xff9475), headlight=light(0xfff4cd)
+  function mesh(shape,mat,x=0,y=0,z=0,parent=body) {
     const m=new T.Mesh(shape,mat)
     m.position.set(x,y,z)
     parent.add(m)
@@ -55,7 +57,7 @@ function makeCar(id, ghost=false) {
     box(side*1.09,.96,-.63,.19,.104,.175,paint)
     box(side*.966,.187,0,.096,.097,2.13,trim)
     box(side*.961,.412,.7,.04,.29,.38,trim).rotation.x=.38
-    box(side*.615,.585,-2.155,.57,.088,.058,light(0xfff4cd)).rotation.x=-.52
+    box(side*.615,.585,-2.155,.57,.088,.058,headlight).rotation.x=-.52
     box(side*.61,.682,2.168,.565,.105,.044,brake)
     box(side*.61,.693,2.194,.51,.023,.009,led)
     box(side*.854,.64,2.184,.061,.094,.025,brake)
@@ -87,6 +89,11 @@ function makeCar(id, ghost=false) {
   box(0,.677,2.155,1.79,.15,.057,trim)
   box(0,.679,2.187,1.63,.016,.015,brake)
   box(0,.87,2.04,1.848,.041,.136,trim)
+  const stop=light(0x71141b)
+  box(0,.891,2.097,.54,.024,.032,stop)
+  for(let i=-2;i<=2;i++)box(i*.19,.173,2.138,.018,.099,.175,trim)
+  box(0,.573,2.177,.152,.023,.012,alloy)
+  box(0,.543,2.177,.078,.01,.012,alloy)
   if (id>=2) {
     for(const side of [-1,1]) box(side*.61,.989,1.935,.048,.26,.107,trim)
     box(0,1.117,1.98,2.047,.046,.246,trim)
@@ -105,19 +112,58 @@ function makeCar(id, ghost=false) {
   const pc=shade.getContext('2d'),g=pc.createRadialGradient(48,48,0,48,48,48)
   g.addColorStop(0,'#020711ff');g.addColorStop(.56,'#020711cf');g.addColorStop(1,'#02071100')
   pc.fillStyle=g;pc.fillRect(0,0,96,96)
-  mesh(new T.PlaneGeometry(3.7,6.45),new T.MeshBasicMaterial({map:new T.CanvasTexture(shade),transparent:true,depthWrite:false}),.13,.028,.14).rotation.x=-Math.PI/2
+  mesh(new T.PlaneGeometry(3.7,6.45),new T.MeshBasicMaterial({map:new T.CanvasTexture(shade),transparent:true,depthWrite:false}),.13,.028,.14,root).rotation.x=-Math.PI/2
   if(ghost) {
+    const tint=new T.MeshBasicMaterial({color:0xb5faff,transparent:true,opacity:.15,depthWrite:false})
     root.traverse(m=>{
       if(m.material) {
         m.material.map?.dispose()
         m.material.dispose()
-        m.material=new T.MeshBasicMaterial({color:0xb5faff,transparent:true,opacity:.15,depthWrite:false})
+        m.material=tint
       }
     })
   }
+  // Batch rigid parts once. Wheels and suspension still move independently.
+  for(const group of [body,...wheels]){
+    const batches=new Map()
+    for(const part of group.children){
+      if(part.material.map)continue
+      if(!batches.has(part.material))batches.set(part.material,[])
+      batches.get(part.material).push(part)
+    }
+    for(const [material,parts] of batches){
+      if(parts.length===1)continue
+      const positions=[],normals=[],indices=[]
+      for(const part of parts){
+        part.updateMatrix()
+        const shape=part.geometry.applyMatrix4(part.matrix)
+        const base=positions.length/3
+        for(const i of shape.index.array)indices.push(base+i)
+        positions.push(...shape.attributes.position.array)
+        normals.push(...shape.attributes.normal.array)
+        group.remove(part)
+        shape.dispose()
+      }
+      const shape=new T.BufferGeometry()
+      shape.setAttribute('position',new T.Float32BufferAttribute(positions,3))
+      shape.setAttribute('normal',new T.Float32BufferAttribute(normals,3))
+      shape.setIndex(indices)
+      mesh(shape,material,0,0,0,group)
+    }
+  }
   root.animate=(r)=>{
-    for(const w of wheels) w.rotation.x=-r.s/.368
-    brake.color.setHex(r.braking?0xffd4ac:0xff2532)
+    const braking=r?.braking||r?.kick
+    for(const w of wheels) {
+      const steer=w.position.z<0&&r ? -.32*r.steer+.42*r.slide : 0
+      w.rotation.set(r?-r.s/.368:0,steer,0,'YXZ')
+    }
+    // Pitch and roll the sprung body independently of the contact patches.
+    body.rotation.x=r?r.accel*.003:0
+    body.rotation.z=r?r.roll*.042:0
+    body.position.y=r?.v>1?.005*Math.sin(r.s*1.43):0
+    brake.color.setHex(braking?0xff4941:0xcf1424)
+    led.color.setHex(braking?0xffd4ac:0xff7863)
+    stop.color.setHex(braking?0xff3526:0x71141b)
   }
   return root
 }

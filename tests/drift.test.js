@@ -4,6 +4,64 @@ const D=require('../js/drift/engine')
 const {makeServer}=require('../scripts/drift-server')
 const sunday=Date.UTC(2026,4,31,23,59,59)
 
+function hold(r,mask,frames) {
+  for(let i=0;i<frames;i++)D.tick(r,mask)
+}
+
+test('manual throttle, coasting, braking and downshifts',()=>{
+  const r=D.race(0,0)
+  hold(r,0,60)
+  assert.equal(r.s,0)
+  assert.equal(r.v,0)
+  hold(r,4,180)
+  assert.ok(r.v>15 && r.gear>1)
+  const coast=structuredClone(r),brake=structuredClone(r)
+  hold(coast,0,30)
+  hold(brake,4|8,30)
+  assert.ok(brake.braking && brake.v<coast.v && coast.v<r.v)
+  hold(brake,8,150)
+  assert.equal(brake.v,0)
+  assert.equal(brake.gear,1)
+  hold(brake,0,60)
+  assert.equal(brake.v,0)
+})
+
+test('one drift tap breaks traction at speed and steering sets the direction',()=>{
+  const idle=D.race(0,0)
+  hold(idle,4|16,30)
+  assert.equal(idle.drift,0)
+  for(const steer of [0,1,2]){
+    const r=D.race(0,0)
+    hold(r,4,120)
+    D.tick(r,16|steer)
+    hold(r,0,9)
+    assert.equal(r.drifting,true)
+    assert.ok(r.drift>1 && Math.abs(r.slide)>.5)
+    if(steer)assert.equal(Math.sign(r.slide),steer===1?-1:1)
+    const counter=structuredClone(r)
+    hold(counter,r.slide>0?1:2,12)
+    hold(r,0,12)
+    assert.ok(Math.abs(counter.slide)<Math.abs(r.slide))
+    hold(r,0,48)
+    assert.ok(!r.drifting && Math.abs(r.slide)<.02)
+    const metres=r.drift
+    hold(r,0,30)
+    assert.equal(r.drift,metres)
+  }
+})
+
+test('real pedal releases and drift impulses are preserved in replay',()=>{
+  const r=D.race(1,0),inputs=[]
+  while(!r.done){
+    const input=r.frame<120?4:r.frame===120?18:r.frame<150?0:r.frame<185?8:4
+    inputs.push(input)
+    D.tick(r,input)
+    for(const value of [r.v,r.s,r.lateral,r.rpm,r.slide])assert.ok(Number.isFinite(value))
+  }
+  assert.ok(r.drift>0)
+  assert.deepEqual(D.replay(1,0,inputs),r)
+})
+
 function drive(track,interval=6) {
   const r=D.race(track,0),inputs=[]
   let mask=4
@@ -71,6 +129,13 @@ test('server ranks verified runs, keeps accounts separate and rejects reused tic
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
   t.after(()=>server.close())
   const origin='http://127.0.0.1:'+server.address().port
+  const page=await (await fetch(origin+'/games.html')).text()
+  assert.ok(page.includes('nd-server'))
+  for(const [,asset] of page.matchAll(/(?:href|src)="(js\/drift\/[^"]+)"/g)){
+    const file=await fetch(origin+'/'+asset)
+    assert.equal(file.status,200,asset)
+    await file.arrayBuffer()
+  }
   let cookie=''
   async function request(path,data,status=200){
     const response=await fetch(origin+'/api/'+path,{

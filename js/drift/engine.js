@@ -27,42 +27,100 @@ const Drift = (() => {
     const u = s/(114-t.id*6)
     return (3+t.id*1.8)*(Math.sin(u)+.25*Math.sin(2.7*u))
   }
+  const driftSpeed=25 // km/h
+  const ratios=[.26,.409,.57,.726,.88,1.045] // fraction of top speed at the rev limiter
   function race(track,car) {
-    return {track,car,frame:0,s:0,x:0,v:0,lateral:0,steer:0,hits:0,drift:0,slide:0,peak:0,cooldown:0,ghost:[]}
+    return {
+      track,car,frame:0,s:0,x:0,v:0,lateral:0,steer:0,hits:0,peak:0,cooldown:0,ghost:[],
+      gear:1,rpm:900,shift:0,throttle:0,braking:false,accel:0,roll:0,
+      drift:0,slide:0,kick:0,pulse:0,drifting:false
+    }
   }
-  // Bits 1/2 steer, 4 throttle, 8 brake, 16 handbrake.
+  function transmission(r,speed,dt){
+    // Shift hysteresis prevents bouncing between gears when lifting mid-corner.
+    r.shift=Math.max(0,r.shift-dt)
+    if(!r.shift){
+      if(r.gear<ratios.length && speed>ratios[r.gear-1]*.965){
+        r.gear++
+        r.shift=.16
+      }else if(r.gear>1 && speed<ratios[r.gear-2]*.81){
+        r.gear--
+        r.shift=.13
+      }
+    }
+    const revs=7200*speed/ratios[r.gear-1]+Math.abs(r.slide)*550*r.throttle
+    r.rpm+=(clamp(revs,900+1200*r.throttle,7200)-r.rpm)*dt*14
+  }
+  // Bits 1/2 steer, 4 throttle, 8 brake, 16 drift. Fixed steps also drive replay.
   function tick(r,mask) {
     if (r.done) return
     const t=tracks[r.track], car=cars[r.car], dt=1/hz
     const input=(mask&2?1:0)-(mask&1?1:0)
-    r.steer+=(input-r.steer)*(input?.119:.18)
+    r.steer+=(input-r.steer)*(input?.13:.19)
     const edge=Math.abs(r.x)>5.1
-    const sliding=!!(mask&16) && r.v>11
-    const grip=t.grip*car.grip*(sliding?.56:1)*(edge?.72:1)
+    const grip=t.grip*car.grip*(edge?.76:1)
     const grade=height(t,r.s+1)-height(t,r.s)
-    const top=car.max/3.6
-    const accel=mask&8 ? -14*grip : mask&4 ? car.power*(1-(r.v/top)**2) : -1.4
-    r.v=clamp(r.v+dt*(accel-grade*9.81-(edge?6:0)-(sliding?7:0)),0,top*1.04)
     const curve=heading(t,r.s+.5)-heading(t,r.s-.5)
-    const target=r.steer*Math.min(13*grip,r.v*.65) - curve*r.v*r.v*.43/grip
-    r.lateral+=(target-r.lateral)*Math.min(1,dt*6.2*grip)
-    r.lateral=clamp(r.lateral,-.75*r.v,.75*r.v)
+    const top=car.max/3.6
+    r.braking=!!(mask&8)
+    const gas=!!(mask&4)&&!r.braking
+    r.throttle+=((gas?1:0)-r.throttle)*(gas?.21:.48)
+    transmission(r,r.v/top,dt)
+
+    // A tap initiates oversteer, then rear traction returns progressively.
+    // Two-thumb assist uses the approaching bend if steering is already released.
+    const handbrake=(!!(mask&16)||r.pulse>0)&&!r.braking&&r.cooldown<=0&&r.v*3.6>=(r.kick?18:driftSpeed)
+    if(handbrake&&!r.kick){
+      const bend=heading(t,r.s+Math.max(20,r.v))-heading(t,r.s)
+      r.kick=input||Math.sign(Math.abs(r.steer)>.15?r.steer:bend)||Math.sign(-r.x)||1
+      r.pulse=Math.round(.16*hz)
+    }
+    r.pulse=handbrake?Math.max(0,r.pulse-1):0
+    if(!handbrake)r.kick=0
+    const counter=r.steer*r.slide<-.08
+    const slipTarget=r.kick*(counter?.55:1)*Math.min(1,.58+r.v/48)
+    const recovery=(counter?9:4.3)*grip*(car.drive==='AWD'?1.16:1)
+    r.slide+=(slipTarget-r.slide)*dt*(handbrake?11:recovery)
+    const slip=Math.abs(r.slide)
+
+    // Drag rises with speed. Brake overrides throttle, lifting gives engine braking.
+    const drive=gas?Math.min(car.power*r.throttle,9.8*grip)*(1-(r.v/top)**2)*(r.shift>0?.42:1):0
+    const coast=.9+.00095*r.v*r.v
+    const longitudinal=r.braking?-11.7*grip:gas?drive:-coast
+    const drag=(edge?4:0)+(handbrake?5:0)+slip*2.4+r.steer**2*r.v*.022
+    const before=r.v
+    r.v=clamp(r.v+(longitudinal-drag-grade*9.81)*dt,0,top*1.025)
+    if(!gas&&before===0)r.v=0
+    r.accel+=((r.v-before)/dt-r.accel)*dt*8
+
+    // Road-relative motion. Limit the rate at which the tyres change direction.
+    // A sliding rear axle carries momentum while the nose rotates into the turn.
+    const authority=Math.min(12*grip,r.v*.52)
+    const turn=authority*(r.steer*(1-.45*slip)+.32*r.slide)
+    const outward=curve*r.v*r.v*.36/grip
+    const response=(turn-outward-r.lateral)*5.6*grip*(1-.52*slip)
+    const limit=23*grip*(1-.4*slip)
+    r.lateral=clamp(r.lateral+clamp(response,-limit,limit)*dt,-.7*r.v,.7*r.v)
     r.x+=r.lateral*dt
-    r.slide+=((sliding?r.steer:0)-r.slide)*dt*7
-    if (Math.abs(r.slide)>.34 && !edge && r.v>10) r.drift+=r.v*dt
+    r.roll+=(clamp((turn-r.lateral)*.12,-1,1)-r.roll)*dt*7
+    r.drifting=slip>.18&&!edge&&r.v>5&&r.cooldown<=0
+    if(r.drifting)r.drift+=r.v*dt
     if (Math.abs(r.x)>=6) {
       r.x=Math.sign(r.x)*5.97
       r.lateral*=-.35
+      r.slide=0
+      r.kick=r.pulse=0
+      r.drifting=false
       if (r.cooldown<=0) {
         r.hits++
         r.v*=.61
         r.cooldown=.95
       }
     }
-    r.cooldown-=dt
+    r.cooldown=Math.max(0,r.cooldown-dt)
     r.peak=Math.max(r.peak,r.v*3.6)
-    const forward=Math.sqrt(r.v*r.v-r.lateral*r.lateral)
-    r.s=Math.min(t.length,r.s+forward*dt*(1-.08*Math.abs(r.slide)-.025*r.steer**2))
+    const forward=Math.sqrt(Math.max(0,r.v*r.v-r.lateral*r.lateral))
+    r.s=Math.min(t.length,r.s+forward*dt*(1-.08*Math.abs(r.slide)))
     r.frame++
     if (r.frame%6===0) r.ghost.push(Math.round(r.s*100),Math.round(r.x*100))
     if (r.s>=t.length || r.frame===maxFrames) {
@@ -152,6 +210,6 @@ const Drift = (() => {
     }
     return result
   }
-  return {cars,tracks,currency,hz,maxFrames,heading,height,clamp,race,tick,replay,periods,fresh,progress,select,canRace,finish}
+  return {cars,tracks,currency,driftSpeed,hz,maxFrames,heading,height,clamp,race,tick,replay,periods,fresh,progress,select,canRace,finish}
 })()
 if (typeof module!=='undefined') module.exports=Drift

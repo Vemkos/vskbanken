@@ -26,7 +26,7 @@
   read()
   let account=local(online||!validName(store.active)?'Guest':store.active)
   let p=account.p,route=p.unlocked,remote=false,offset=0,active='',scene,angle=0,toastTimer
-  let r=null,mode='menu',mask=0,ticket=null,frames=[],clockStart,last,acc=0,sound=false
+  let r=null,mode='menu',ticket=null,frames=[],clockStart,last,acc=0,sound=false
   const dateNow=()=>Date.now()+offset
   function notice(text){
     $('toast').textContent=text
@@ -178,9 +178,9 @@
     }
   }
   function help(){
-    panel('Help','How to drive','<p>The car accelerates automatically. Beat the route target to unlock the next stage. A barrier impact slows the car and adds two seconds.</p><table>'+
-      [['Steer','← → or A D'],['Brake','↓ or S'],['Handbrake','Space'],['Pause / resume','Esc or P'],['Restart','R']].map(([a,b])=>'<tr><td>'+a+'</td><td>'+b+'</td></tr>').join('')+
-      '</table><p>On mobile hold the arrow buttons to steer. Brake before tight bends and use Drift while steering to slide. Your best run appears as a ghost when ahead.</p><p>Complete challenges for '+currency.name+'. Your finish time determines which period counts.</p>')
+    panel('Help','How to drive','<p>Hold Gas, ↑ or W to launch after the countdown. Lift to coast. Beat the route target to unlock the next stage. A barrier impact slows the car and adds two seconds.</p><table>'+
+      [['Gas','↑ or W'],['Steer','← → or A D'],['Brake','↓ or S'],['Drift','Space'],['Pause / resume','Esc or P'],['Restart','R']].map(([a,b])=>'<tr><td>'+a+'</td><td>'+b+'</td></tr>').join('')+
+      '</table><p>Use your left thumb to steer. Slide your right thumb from Gas to Drift above '+Drift.driftSpeed+' km/h to kick the rear out. Steer into a bend to choose a direction, then countersteer and return to Gas to straighten up. Brake before tight bends. Your best run appears as a ghost when ahead.</p><p>Complete challenges for '+currency.name+'. Your finish time determines which period counts.</p>')
   }
   let busy=false
   async function guarded(fn){
@@ -196,39 +196,23 @@
       }else notice(e.message)
     }finally{busy=false}
   }
-  let audio,tone,volume
+  let audio
   function audioInit(){
     if(!sound)return
-    if(!audio){
-      audio=new AudioContext()
-      tone=audio.createOscillator()
-      volume=audio.createGain()
-      const filter=audio.createBiquadFilter()
-      filter.type='lowpass';filter.frequency.value=340
-      tone.type='sawtooth';volume.gain.value=0
-      tone.connect(filter).connect(volume).connect(audio.destination)
-      tone.start()
+    try{
+      audio??=drivingAudio()
+      audio.resume()
+    }catch{
+      sound=false
+      notice('Sound unavailable in this browser.')
     }
-    audio.resume()
   }
-  function engine(enabled){
-    if(!tone)return
-    const speed=r?.v||0
-    const rpm=42+Math.min(speed,13)*4+(speed%11)*5
-    tone.frequency.setTargetAtTime(rpm,audio.currentTime,.07)
-    volume.gain.setTargetAtTime(enabled&&sound?.052:0,audio.currentTime,.04)
-  }
-  const held=new Map()
-  function clear(){held.clear();mask=0;document.querySelectorAll('#touch button').forEach(b=>b.classList.remove('on'))}
-  function set(key,bit){
-    if(bit)held.set(key,bit)
-    else held.delete(key)
-    mask=0
-    for(const v of held.values())mask|=v
-    document.querySelectorAll('#touch button').forEach(b=>b.classList.toggle('on',!!(mask&Number(b.dataset.bit))))
-  }
+  function engine(enabled){audio?.update(enabled&&sound?r:null)}
+  const controls=drivingControls($('hud'))
+  const speedLabel=$('speed').querySelector('b')
+  const revBar=$('tach').firstElementChild
   function menu(){
-    mode='menu';r=null;clear();close();engine(false)
+    mode='menu';r=null;controls.clear();close();engine(false)
     $('hud').hidden=true;$('lobby').hidden=false
     home()
   }
@@ -239,7 +223,7 @@
       const start=await api('start',{name:account.name,track:route,car:p.car})
       ticket=start.ticket
     }
-    clear();close()
+    controls.clear();close()
     r=Drift.race(route,p.car);frames=[]
     mode='count';clockStart=performance.now();acc=0
     $('lobby').hidden=true;$('hud').hidden=false
@@ -256,7 +240,7 @@
   function pause(){
     if(mode!=='run'&&mode!=='count')return
     cancelAnimationFrame(animation)
-    clear();engine(false);mode='paused'
+    controls.clear();engine(false);mode='paused'
     panel('Paused','Paused','<p>'+tracks[route].name+' · '+cars[p.car].name+'</p><div class="actions">'+btn('resume','Resume',true)+btn('retry','Restart')+btn('menu','Exit run')+'</div>',false)
   }
   function resume(){
@@ -267,9 +251,18 @@
   }
   function hud(){
     $('clock').textContent=time(Math.round(1000*r.frame/Drift.hz)+r.hits*2000)
-    $('speed').firstChild.textContent=Math.round(r.v*3.6)
+    speedLabel.textContent=Math.round(r.v*3.6)
+    $('gear').textContent=r.gear
+    revBar.style.transform='scaleX('+r.rpm/7200+')'
+    $('tach').classList.toggle('high',r.rpm>6300)
     $('progress').style.width=(r.s/tracks[route].length*100)+'%'
-    $('feedback').textContent=r.cooldown>0?'Barrier  +2 s':r.braking?'Braking':Math.abs(r.slide)>.34?'Drift  '+Math.floor(r.drift)+' m':''
+    let message=''
+    if(r.cooldown>0)message='Barrier  +2 s'
+    else if(r.braking)message='Braking'
+    else if(r.drifting)message='Drift · '+Math.floor(r.drift)+' m'
+    else if(controls.mask&16)message='Drift from '+Drift.driftSpeed+' km/h'
+    else if(r.v<.1&&mode==='run')message=$('touch').offsetWidth?'Hold Gas to drive':'Hold ↑ or W to drive'
+    $('feedback').textContent=message
   }
   function loop(now){
     if(mode==='count'){
@@ -281,14 +274,19 @@
       acc+=Math.min(.25,Math.max(0,(now-last)/1000))
       last=now
       while(acc>=1/Drift.hz&&!r.done){
-        frames.push(mask|4)
-        Drift.tick(r,mask|4)
+        const mask=controls.sample()
+        // First throttle input starts the clock. Keep every sample after launch.
+        if(r.frame||(mask&4)){
+          frames.push(mask)
+          Drift.tick(r,mask)
+        }
         acc-=1/Drift.hz
       }
-      r.braking=!!(mask&8)
-      engine(true);hud();showScene()
+      engine(true)
+      hud()
+      if(r.frame)showScene()
       if(r.done){
-        mode='finish';engine(false);clear()
+        mode='finish';engine(false);controls.clear()
         saveRun()
         return
       }
@@ -347,21 +345,17 @@
   $('sound').onclick=()=>{sound=!sound;audioInit();$('sound').textContent='Sound '+(sound?'on':'off')}
   $('fullscreen').hidden=!document.fullscreenEnabled
   $('fullscreen').onclick=()=>guarded(()=>document.fullscreenElement?document.exitFullscreen():$('game').requestFullscreen())
-  const keys={ArrowLeft:1,ArrowRight:2,KeyA:1,KeyD:2,ArrowDown:8,KeyS:8,Space:16}
   addEventListener('keydown',e=>{
     if(e.altKey||e.ctrlKey||e.metaKey||busy)return
     if(mode==='paused'&&e.code==='KeyP'){if(!e.repeat)resume();return}
     if(!['run','count'].includes(mode))return
-    if(keys[e.code]){e.preventDefault();set(e.code,keys[e.code])}
+    controls.key(e,true)
     if(e.repeat)return
     if(e.code==='Escape'||e.code==='KeyP'){e.preventDefault();pause()}
     if(e.code==='KeyR'){pause();guarded(begin)}
   })
-  addEventListener('keyup',e=>{if(keys[e.code])set(e.code,0)})
-  document.querySelectorAll('#touch button').forEach(b=>{
-    b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);set(e.pointerId,Number(b.dataset.bit))}
-    b.onlostpointercapture=b.onpointercancel=b.onpointerup=e=>set(e.pointerId,0)
-  })
+  addEventListener('keyup',e=>controls.key(e,false))
+  addEventListener('pagehide',pause)
   addEventListener('blur',pause)
   document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()})
   addEventListener('resize',showScene)

@@ -20,7 +20,7 @@ function makeServer(filename, clock=Date.now, origin='') {
     CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY, name TEXT, expires INTEGER);
     CREATE TABLE IF NOT EXISTS records(name TEXT, track INTEGER, car INTEGER, ms INTEGER, PRIMARY KEY(name,track));`)
   const runs=new Map(), attempts=new Map()
-  const assets=['games.html','js/drift/style.css','js/drift/engine.js','js/drift/app.js','js/drift/car.js','js/drift/scene.js','js/drift/vendor/three-0.160.1.min.js']
+  const assets=['games.html','js/drift/style.css','js/drift/engine.js','js/drift/controls.js','js/drift/effects.js','js/drift/app.js','js/drift/car.js','js/drift/scene.js','js/drift/vendor/three-0.160.1.min.js']
   function save(name,state,record) {
     db.exec('BEGIN IMMEDIATE')
     try {
@@ -57,7 +57,8 @@ function makeServer(filename, clock=Date.now, origin='') {
       const expected=origin||'http://'+req.headers.host
       assert(req.headers.origin===expected,'Invalid origin')
       let raw=''
-      for await(const chunk of req) {raw+=chunk;assert(raw.length<40000,'Run too large')}
+      // Two-digit control masks plus a comma for each of the 60 Hz samples.
+      for await(const chunk of req) {raw+=chunk;assert(raw.length<game.maxFrames*3+1024,'Run too large')}
       const data=JSON.parse(raw)
       const cookie=(s,age)=>res.setHeader('Set-Cookie','nd='+s+'; HttpOnly; SameSite=Strict; Path=/api; Max-Age='+age+(expected.startsWith('https:')?'; Secure':''))
       if(path==='/api/logout'){
