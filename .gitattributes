@@ -1,2 +1,3 @@
 reviews/*.pdf binary
 reviews/*.xlsx binary
+js/drift/vendor/*.min.js -diff

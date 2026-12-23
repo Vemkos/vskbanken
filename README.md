@@ -40,3 +40,7 @@ Equity valuation using a two-stage discounted cash flow model, a sum-of-the-part
 ### [Elkem ASA — Valuation Model](https://vemkos.github.io/vskbanken/#elkem-valuation)
 
 A financial modelling project focused on the equity valuation of Elkem ASA. The workbook is not publicly available.
+
+## Nordic Drift
+
+[Play on the Games page](games.html) or read about [controls, profiles and hosting the shared leaderboard](DRIFT.md).
