@@ -18,14 +18,21 @@ function makeServer(filename, clock=Date.now, origin='') {
   db.exec(`PRAGMA journal_mode=WAL;
     CREATE TABLE IF NOT EXISTS users(name TEXT PRIMARY KEY COLLATE NOCASE, salt TEXT, digest BLOB, state TEXT);
     CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY, name TEXT, expires INTEGER);
-    CREATE TABLE IF NOT EXISTS records(name TEXT, track INTEGER, car INTEGER, ms INTEGER, PRIMARY KEY(name,track));`)
+    CREATE TABLE IF NOT EXISTS records(name TEXT, track INTEGER, car INTEGER, ms INTEGER, PRIMARY KEY(name,track));
+    CREATE TABLE IF NOT EXISTS street_records(name TEXT, track INTEGER, car INTEGER, ms INTEGER, PRIMARY KEY(name,track));`)
   const runs=new Map(), attempts=new Map()
-  const assets=['games.html','js/drift/style.css','js/drift/engine.js','js/drift/controls.js','js/drift/effects.js','js/drift/app.js','js/drift/car.js','js/drift/scene.js','js/drift/vendor/three-0.160.1.min.js']
+  const assets=['games.html',...[
+    'style.css','engine.js','traffic.js','controls.js','effects.js','app.js','car.js',
+    'vehicles.js','scene.js','vendor/three-0.160.1.min.js','atlantic.webp',
+    'day.webp','night.webp','facades.webp'
+  ].map(file=>'js/drift/'+file)]
+  const mime={html:'text/html; charset=utf-8',css:'text/css',js:'text/javascript',webp:'image/webp'}
+  const board=mode=>mode==='street'?'street_records':'records'
   function save(name,state,record) {
     db.exec('BEGIN IMMEDIATE')
     try {
       db.prepare('UPDATE users SET state=? WHERE name=?').run(JSON.stringify(state),name)
-      if(record) db.prepare('INSERT OR REPLACE INTO records VALUES(?,?,?,?)').run(name,record.track,record.car,record.ms)
+      if(record) db.prepare('INSERT OR REPLACE INTO '+board(record.mode)+' VALUES(?,?,?,?)').run(name,record.track,record.car,record.ms)
       db.exec('COMMIT')
     } catch(e){db.exec('ROLLBACK');throw e}
   }
@@ -41,7 +48,7 @@ function makeServer(filename, clock=Date.now, origin='') {
         if(!assets.includes(asset))return send({},404)
         let file=readFileSync(join(root,asset))
         if(asset==='games.html')file=file.toString().replace('href="index.html"','href="https://vemkos.github.io/vskbanken/"').replace('<head>', '<head><meta name="nd-server" content="1">')
-        res.writeHead(200,{'Content-Type':asset.endsWith('.html')?'text/html; charset=utf-8':asset.endsWith('.css')?'text/css':'text/javascript','X-Content-Type-Options':'nosniff'})
+        res.writeHead(200,{'Content-Type':mime[asset.split('.').pop()],'X-Content-Type-Options':'nosniff'})
         return res.end(file)
       }
       const sid=(req.headers.cookie||'').match(/(?:^|; *)nd=([a-f0-9]{64})(?:;|$)/)?.[1]||''
@@ -49,9 +56,11 @@ function makeServer(filename, clock=Date.now, origin='') {
       const view=()=>{const row=user();return {online:true,now:clock(),account:row?{name:row.name,p:JSON.parse(row.state)}:null}}
       if(req.method==='GET'&&path==='/api/me')return send(view())
       if(req.method==='GET'&&path==='/api/board') {
-        const id=Number(new URL(req.url,'http://localhost').searchParams.get('track'))
+        const params=new URL(req.url,'http://localhost').searchParams
+        const id=Number(params.get('track')),mode=params.get('mode')??'solo'
         assert(Number.isInteger(id)&&game.tracks[id],'Unknown route')
-        return send(db.prepare('SELECT name,car,ms FROM records WHERE track=? ORDER BY ms,name LIMIT 10').all(id))
+        assert(game.modes.includes(mode),'Unknown race mode')
+        return send(db.prepare('SELECT name,car,ms FROM '+board(mode)+' WHERE track=? ORDER BY ms,name LIMIT 10').all(id))
       }
       assert(req.method==='POST'&&req.headers['content-type']==='application/json','Expected JSON')
       const expected=origin||'http://'+req.headers.host
@@ -96,14 +105,16 @@ function makeServer(filename, clock=Date.now, origin='') {
       }
       if(path==='/api/start') {
         assert(game.canRace(p,data.track)&&p.car===data.car,'Check your car and route')
-        const run={ticket:token(),track:data.track,car:p.car,start:clock()}
+        const mode=data.mode??'solo'
+        assert(game.modes.includes(mode),'Unknown race mode')
+        const run={ticket:token(),track:data.track,car:p.car,mode,start:clock()}
         runs.set(name,run)
         return send({ticket:run.ticket})
       }
       if(path==='/api/finish') {
         const entry=runs.get(name)
         assert(entry&&entry.ticket===data.ticket&&clock()-entry.start<1800000,'Run expired or replaced')
-        const race=game.replay(entry.track,entry.car,data.inputs)
+        const race=game.replay(entry.track,entry.car,data.inputs,entry.mode)
         assert(clock()-entry.start+500>=race.frame*1000/game.hz,'Invalid elapsed time')
         const result=game.finish(p,race,clock())
         save(name,p,result.record?race:null)

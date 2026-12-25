@@ -1,6 +1,7 @@
 'use strict'
 // Shared fixed-step simulation. A race is determined by its track, car and input samples.
 const Drift = (() => {
+  const traffic=typeof module!=='undefined'?require('./traffic'):RoadTraffic
   const currency = { name: 'Nordic Credits', code: 'NC' }
   const cars = [
     ['Fjord S', 280, 'RWD', 0, 186, 7.4, 1, 0x05775f],
@@ -29,8 +30,13 @@ const Drift = (() => {
   }
   const driftSpeed=25 // km/h
   const ratios=[.26,.409,.57,.726,.88,1.045] // fraction of top speed at the rev limiter
-  function race(track,car) {
+  const modes=['street','solo']
+  const records=(p,mode)=>mode==='street'?(p.streetBest||{}):p.best
+  function race(track,car,mode='solo') {
+    if(!modes.includes(mode))throw Error('Unknown race mode')
     return {
+      mode,traffic:mode==='street'?traffic.create(tracks[track]):null,
+      id:-1,dir:1,half:2.2,impact:'',impactSide:0,
       track,car,frame:0,s:0,x:0,v:0,lateral:0,steer:0,hits:0,peak:0,cooldown:0,ghost:[],
       gear:1,rpm:900,shift:0,throttle:0,braking:false,accel:0,roll:0,
       drift:0,slide:0,kick:0,pulse:0,drifting:false
@@ -56,15 +62,15 @@ const Drift = (() => {
     if (r.done) return
     const t=tracks[r.track], car=cars[r.car], dt=1/hz
     const input=(mask&2?1:0)-(mask&1?1:0)
-    r.steer+=(input-r.steer)*(input?.13:.19)
+    r.steer+=(input-r.steer)*(input ? .13 : .19)
     const edge=Math.abs(r.x)>5.1
-    const grip=t.grip*car.grip*(edge?.76:1)
+    const grip=t.grip*car.grip*(edge ? .76 : 1)
     const grade=height(t,r.s+1)-height(t,r.s)
     const curve=heading(t,r.s+.5)-heading(t,r.s-.5)
     const top=car.max/3.6
     r.braking=!!(mask&8)
     const gas=!!(mask&4)&&!r.braking
-    r.throttle+=((gas?1:0)-r.throttle)*(gas?.21:.48)
+    r.throttle+=((gas?1:0)-r.throttle)*(gas ? .21 : .48)
     transmission(r,r.v/top,dt)
 
     // A tap initiates oversteer, then rear traction returns progressively.
@@ -78,13 +84,13 @@ const Drift = (() => {
     r.pulse=handbrake?Math.max(0,r.pulse-1):0
     if(!handbrake)r.kick=0
     const counter=r.steer*r.slide<-.08
-    const slipTarget=r.kick*(counter?.55:1)*Math.min(1,.58+r.v/48)
+    const slipTarget=r.kick*(counter ? .55 : 1)*Math.min(1,.58+r.v/48)
     const recovery=(counter?9:4.3)*grip*(car.drive==='AWD'?1.16:1)
     r.slide+=(slipTarget-r.slide)*dt*(handbrake?11:recovery)
     const slip=Math.abs(r.slide)
 
     // Drag rises with speed. Brake overrides throttle, lifting gives engine braking.
-    const drive=gas?Math.min(car.power*r.throttle,9.8*grip)*(1-(r.v/top)**2)*(r.shift>0?.42:1):0
+    const drive=gas?Math.min(car.power*r.throttle,9.8*grip)*(1-(r.v/top)**2)*(r.shift>0 ? .42 : 1):0
     const coast=.9+.00095*r.v*r.v
     const longitudinal=r.braking?-11.7*grip:gas?drive:-coast
     const drag=(edge?4:0)+(handbrake?5:0)+slip*2.4+r.steer**2*r.v*.022
@@ -105,14 +111,17 @@ const Drift = (() => {
     r.roll+=(clamp((turn-r.lateral)*.12,-1,1)-r.roll)*dt*7
     r.drifting=slip>.18&&!edge&&r.v>5&&r.cooldown<=0
     if(r.drifting)r.drift+=r.v*dt
-    if (Math.abs(r.x)>=6) {
-      r.x=Math.sign(r.x)*5.97
+    const rail=r.traffic?5.55-.62*slip:6
+    if (Math.abs(r.x)>=rail) {
+      r.x=Math.sign(r.x)*(rail-.03)
       r.lateral*=-.35
       r.slide=0
       r.kick=r.pulse=0
       r.drifting=false
       if (r.cooldown<=0) {
         r.hits++
+        r.impact='Barrier'
+        r.impactSide=Math.sign(r.x)
         r.v*=.61
         r.cooldown=.95
       }
@@ -121,17 +130,18 @@ const Drift = (() => {
     r.peak=Math.max(r.peak,r.v*3.6)
     const forward=Math.sqrt(Math.max(0,r.v*r.v-r.lateral*r.lateral))
     r.s=Math.min(t.length,r.s+forward*dt*(1-.08*Math.abs(r.slide)))
+    if(r.traffic)traffic.step(r,t,heading,dt)
     r.frame++
-    if (r.frame%6===0) r.ghost.push(Math.round(r.s*100),Math.round(r.x*100))
+    if (!r.traffic&&r.frame%6===0) r.ghost.push(Math.round(r.s*100),Math.round(r.x*100))
     if (r.s>=t.length || r.frame===maxFrames) {
       r.ms=Math.round(r.frame*1000/hz)+r.hits*2000
       r.won=r.s>=t.length && r.ms<=t.limit*1000
       r.done=true
     }
   }
-  function replay(track,car,inputs) {
+  function replay(track,car,inputs,mode='solo') {
     if (!Array.isArray(inputs)||!inputs.length||inputs.length>maxFrames) throw Error('Invalid run')
-    const r=race(track,car)
+    const r=race(track,car,mode)
     for (const mask of inputs) {
       if (!Number.isInteger(mask)||mask<0||mask>31||r.done) throw Error('Invalid input')
       tick(r,mask)
@@ -160,7 +170,7 @@ const Drift = (() => {
     ]
   }
   function fresh() {
-    return {balance:0,earned:0,owned:[0],car:0,unlocked:0,runs:0,wins:0,peak:0,metres:0,drift:0,best:{},events:{}}
+    return {balance:0,earned:0,owned:[0],car:0,unlocked:0,runs:0,wins:0,peak:0,metres:0,drift:0,best:{},streetBest:{},firsts:0,passes:0,events:{}}
   }
   function select(p,id) {
     if (!Number.isInteger(id)||!cars[id]) throw Error('Unknown car')
@@ -185,14 +195,20 @@ const Drift = (() => {
     p.peak=Math.max(p.peak,Math.round(r.peak))
     p.metres+=Math.floor(r.s)
     p.drift+=Math.floor(r.drift)
+    if(r.traffic){
+      p.passes=(p.passes||0)+r.traffic.passes
+      if(r.s>=tracks[r.track].length&&r.traffic.place===1)p.firsts=(p.firsts||0)+1
+    }
     if (!r.won) return result
     p.wins++
     if (r.track===p.unlocked&&p.unlocked<tracks.length-1) {
       p.unlocked++
       result.unlocked=true
     }
-    if (!p.best[r.track]||r.ms<p.best[r.track].ms) {
-      p.best[r.track]={ms:r.ms,car:r.car,ghost:r.ghost}
+    if(r.traffic)p.streetBest??={}
+    const times=records(p,r.mode)
+    if (!times[r.track]||r.ms<times[r.track].ms) {
+      times[r.track]={ms:r.ms,car:r.car,ghost:r.ghost}
       result.record=true
     }
     for (const e of periods(now)) {
@@ -210,6 +226,6 @@ const Drift = (() => {
     }
     return result
   }
-  return {cars,tracks,currency,driftSpeed,hz,maxFrames,heading,height,clamp,race,tick,replay,periods,fresh,progress,select,canRace,finish}
+  return {cars,tracks,currency,modes,records,driftSpeed,hz,maxFrames,heading,height,clamp,race,tick,replay,periods,fresh,progress,select,canRace,finish}
 })()
 if (typeof module!=='undefined') module.exports=Drift

@@ -62,8 +62,8 @@ test('real pedal releases and drift impulses are preserved in replay',()=>{
   assert.deepEqual(D.replay(1,0,inputs),r)
 })
 
-function drive(track,interval=6) {
-  const r=D.race(track,0),inputs=[]
+function drive(track,interval=6,mode='solo',car=0) {
+  const r=D.race(track,car,mode),inputs=[]
   let mask=4
   while(!r.done){
     const x=r.x+.31*r.lateral
@@ -73,6 +73,99 @@ function drive(track,interval=6) {
   }
   return {r,inputs}
 }
+
+test('street grid, overtakes, braking and car contacts replay on all five routes',()=>{
+  const p=D.fresh()
+  let contactCount=0
+  for(const t of D.tracks){
+    const cars=D.race(t.id,0,'street').traffic.cars
+    assert.deepEqual(cars.slice(0,2).map(c=>c.s),[0,0])
+    assert.ok(cars.some(c=>c.dir===-1))
+    const {r,inputs}=drive(t.id,6,'street')
+    assert.equal(r.won,true,t.name)
+    assert.ok(r.traffic.passes>0)
+    assert.ok(r.traffic.place>=1&&r.traffic.place<=3)
+    assert.ok(r.hits>=r.traffic.contacts)
+    assert.equal(r.ms,Math.round(1000*r.frame/D.hz)+r.hits*2000)
+    contactCount+=r.traffic.contacts
+    assert.deepEqual(D.replay(t.id,0,inputs,'street'),r)
+    assert.equal(D.finish(p,r,sunday).record,true)
+    assert.equal(p.streetBest[t.id].ms,r.ms)
+    assert.equal(p.best[t.id],undefined)
+  }
+  assert.ok(contactCount>0)
+  assert.ok(p.passes>0)
+  assert.equal(p.unlocked,4)
+  assert.throws(()=>D.race(0,0,'bogus'))
+})
+
+test('one sustained bumper contact costs two seconds and the following car slows',()=>{
+  const r=D.race(0,0,'street'),leader=r.traffic.cars[2]
+  leader.s=r.half+leader.half+.07
+  leader.x=0
+  leader.v=5
+  r.v=25
+  D.tick(r,4)
+  assert.equal(r.impact,'Traffic')
+  assert.ok(r.v<leader.v && leader.contact)
+  assert.ok(leader.s-r.s>=leader.half+r.half)
+  hold(r,4,70)
+  assert.equal(r.traffic.contacts,1)
+  assert.equal(r.hits,1)
+  r.s=D.tracks[0].length-.01
+  D.tick(r,4)
+  assert.equal(r.ms,Math.round(1000*r.frame/D.hz)+2000)
+})
+
+test('a driver hit from behind receives no penalty',()=>{
+  const r=D.race(0,0,'street'),follower=r.traffic.cars[0]
+  r.s=24
+  r.v=10
+  follower.x=0
+  follower.s=r.s-r.half-follower.half-.01
+  follower.v=28
+  D.tick(r,4)
+  assert.equal(r.hits,0)
+  assert.ok(follower.contact && follower.v<=r.v)
+  assert.ok(r.s-follower.s>=r.half+follower.half)
+})
+
+test('old profiles keep solo records, cars and credits when joining a street race',()=>{
+  const p=D.fresh()
+  D.finish(p,drive(0).r,sunday)
+  delete p.streetBest
+  delete p.firsts
+  delete p.passes
+  const old=structuredClone(p)
+  assert.deepEqual(D.records(p,'street'),{})
+  const {r}=drive(0,6,'street')
+  D.finish(p,r,sunday)
+  assert.deepEqual(p.best,old.best)
+  assert.equal(p.balance,old.balance)
+  assert.deepEqual(p.owned,old.owned)
+  assert.equal(p.passes,r.traffic.passes)
+  assert.equal(p.streetBest[0].ms,r.ms)
+})
+
+test('NPCs finish ahead of a stopped driver and stay inside the road',()=>{
+  const r=D.race(1,4,'street')
+  let previous=-100
+  for(let i=0;i<6000;i++){
+    const last=r.hits
+    D.tick(r,i<275?4:8)
+    if(last!==r.hits){
+      assert.ok(i-previous>50)
+      previous=i
+    }
+    assert.ok(Math.abs(r.x)<=5.55)
+    for(const c of r.traffic.cars){
+      assert.ok(Math.abs(c.x)<=5.46&&c.v>=0&&Number.isFinite(c.s))
+    }
+  }
+  assert.equal(r.traffic.place,3)
+  assert.ok(r.traffic.cars[0].finish>0&&r.traffic.cars[1].finish>0)
+  assert.ok(!r.traffic.cars.some(c=>c.v<.05&&c.s-r.s>30))
+})
 
 test('starter car can beat every stage in sequence, steering matters',()=>{
   const p=D.fresh()
@@ -136,6 +229,13 @@ test('server ranks verified runs, keeps accounts separate and rejects reused tic
     assert.equal(file.status,200,asset)
     await file.arrayBuffer()
   }
+  for(const asset of ['atlantic','day','night','facades']){
+    const texture=await fetch(origin+'/js/drift/'+asset+'.webp')
+    assert.equal(texture.status,200)
+    assert.equal(texture.headers.get('content-type'),'image/webp')
+    const bytes=Buffer.from(await texture.arrayBuffer())
+    assert.equal(bytes.toString('ascii',8,12),'WEBP')
+  }
   let cookie=''
   async function request(path,data,status=200){
     const response=await fetch(origin+'/api/'+path,{
@@ -173,4 +273,14 @@ test('server ranks verified runs, keeps accounts separate and rejects reused tic
   assert.equal(slow.p.unlocked,1)
   assert.equal(slow.p.balance,1500)
   assert.equal((await request('me')).account.name,'Slow')
+  const name='Slow'
+  await request('start',{name,track:0,car:0,mode:'unknown'},400)
+  const {ticket}=await request('start',{name,track:0,car:0,mode:'street'})
+  const {r,inputs}=drive(0,6,'street')
+  now+=60000
+  const stored=await request('finish',{name,ticket,inputs,mode:'solo'})
+  assert.equal(stored.p.streetBest[0].ms,r.ms)
+  assert.equal(stored.p.best[0].ms,slow.p.best[0].ms)
+  assert.deepEqual(await request('board?track=0&mode=street'),[{name,car:0,ms:r.ms}])
+  assert.equal((await request('board?track=0&mode=solo')).length,2)
 })

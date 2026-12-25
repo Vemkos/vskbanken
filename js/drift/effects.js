@@ -109,7 +109,26 @@ function drivingAudio(){
     source.connect(band).connect(level).connect(ctx.destination)
     return {band,level}
   }
-  const wind=layer(.65),tyre=layer(11)
+  const wind=layer(.65),tyre=layer(11),impact=layer(.54)
+  impact.band.frequency.value=154
+  // Two distinct engines and one passing-air source per side. Reuse the nodes
+  // even on long runs instead of creating a new audio graph at every encounter.
+  const wave=ctx.createPeriodicWave(new Float32Array(harmonics.length),harmonics)
+  const motors=[0,1].map(()=>{
+    const osc=ctx.createOscillator(),pan=ctx.createStereoPanner(),level=ctx.createGain()
+    osc.setPeriodicWave(wave)
+    level.gain.value=0
+    osc.connect(level).connect(pan).connect(ctx.destination)
+    osc.start()
+    return {osc,pan,level}
+  })
+  const air=[-1,1].map(side=>{
+    const pan=ctx.createStereoPanner(),rush=layer(1.45)
+    pan.pan.value=side*.81
+    rush.level.disconnect()
+    rush.level.connect(pan).connect(ctx.destination)
+    return rush
+  })
   source.start()
   return {
     resume:()=>ctx.resume(),
@@ -125,7 +144,77 @@ function drivingAudio(){
       }
       gain(engineLevel,.03+.084*(r?.throttle||0))
       gain(wind.level,.0011*(r?.v||0))
-      gain(tyre.level,r?.drifting?.35*Math.abs(r.slide):0)
+      gain(tyre.level,r?.drifting ? .35*Math.abs(r.slide):0)
+      gain(impact.level,r?.cooldown>.62 ? .48*((r.cooldown-.62)/.33)**3:0)
+      const volume=[0,0],pitch=[0,0]
+      if(r?.traffic){
+        for(const c of r.traffic.cars){
+          const dx=c.x-r.x,dz=c.s-r.s,dist=Math.hypot(dx,dz)
+          const closing=(r.v-c.v*c.dir)*dz/Math.max(1,dist)
+          const doppler=343/(343-Drift.clamp(closing,-90,90))
+          const side=dx>0?1:0
+          const whoosh=Math.min(1,Math.abs(r.v-c.v*c.dir)/55)/(1+(dist/6)**2)
+          if(whoosh>volume[side]){volume[side]=whoosh;pitch[side]=doppler}
+          if(c.id<2){
+            const other=motors[c.id]
+            const hz=(c.id===0?73:56)+c.v*2.4+(c.v%12)*5
+            change(other.osc.frequency,hz*doppler)
+            change(other.pan.pan,Drift.clamp(dx/Math.max(4,dist),-1,1))
+            gain(other.level,(c.braking ? .016 : .054)/(1+(dist/11)**2))
+          }
+        }
+      }else for(const other of motors)gain(other.level,0)
+      for(let i=0;i<2;i++){
+        change(air[i].band.frequency,235+pitch[i]*528)
+        gain(air[i].level,volume[i]*.32)
+      }
     }
+  }
+}
+
+// Ballistic sparks keep their world positions as the chase camera moves on.
+function contactSparks(world,point){
+  const T=THREE,n=30
+  const geometry=new T.BufferGeometry()
+  const coords=new T.BufferAttribute(new Float32Array(n*6),3).setUsage(T.DynamicDrawUsage)
+  const colors=new T.BufferAttribute(new Float32Array(n*6),3)
+  for(let i=0;i<n;i++){
+    colors.setXYZ(i*2,1,.15,.015)
+    colors.setXYZ(i*2+1,1,.85,.4)
+  }
+  geometry.setAttribute('position',coords)
+  geometry.setAttribute('color',colors)
+  const lines=new T.LineSegments(geometry,new T.LineBasicMaterial({
+    vertexColors:true,transparent:true,blending:T.AdditiveBlending,depthWrite:false
+  }))
+  lines.frustumCulled=false
+  lines.visible=false
+  world.add(lines)
+  let previous,from,start,speed,side,hit
+  return r=>{
+    if(previous!==r){previous=r;hit=0;from=null}
+    lines.visible=false
+    if(!r)return
+    if(r.hits!==hit){
+      hit=r.hits
+      start=r.frame
+      speed=r.v
+      side=r.impactSide||1
+      from=point(r.s+.7,r.x+side*.89,.54)
+    }
+    const age=(r.frame-start)/Drift.hz
+    if(!from||age>.43)return
+    lines.visible=true
+    lines.material.opacity=1-age/.43
+    for(let i=0;i<n;i++){
+      const vx=-side*(2+5*Math.cos(i*12.41)),vy=1+3*Math.sin(i*3.93)
+      const vz=speed*(.12+.47*Math.sin(i*2.3))
+      for(let j=0;j<2;j++){
+        const t=age+j*.018
+        coords.setXYZ(i*2+j,from.x+t*(vx*Math.cos(from.a)+vz*Math.sin(from.a)),
+          from.y+t*(vy-4.905*t),from.z+t*(vx*Math.sin(from.a)-vz*Math.cos(from.a)))
+      }
+    }
+    coords.needsUpdate=true
   }
 }

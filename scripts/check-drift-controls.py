@@ -1,4 +1,4 @@
-"""Run the game in Chromium with real multi-touch events and the normal animation loop."""
+"""Exercise the desktop and multi-touch controls in Chromium with the normal animation loop."""
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -13,7 +13,65 @@ class LocalAssets(SimpleHTTPRequestHandler):
         pass
 
 
-def check(page):
+def check_desktop(page):
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+    page.set_default_timeout(20000)
+    page.goto(f"http://127.0.0.1:{server.server_port}/games.html")
+    assert page.get_attribute("[data-mode=street]", "aria-pressed") == "true"
+    page.click("#sound")
+    assert page.inner_text("#sound") == "Sound on"
+    page.click("#start")
+    assert page.is_hidden("#touch") and page.is_visible("#keys")
+    assert page.is_visible("#position") and page.is_visible("#leaderTwo")
+    page.wait_for_function("document.querySelector('#feedback').textContent.includes('Hold ↑')")
+    # Check steering on the grid. Holding it while accelerating through the
+    # three-wide start would turn this drift check into a collision test.
+    page.keyboard.down("d")
+    assert page.locator('#touch [data-bit="2"].on').count() == 1
+    page.keyboard.up("d")
+    assert page.locator("#touch .on").count() == 0
+    page.keyboard.down("w")
+    page.wait_for_function("Number(document.querySelector('#speed b').textContent) >= 45")
+    assert page.inner_text("#place") in ("1/3", "2/3", "3/3")
+    page.keyboard.down("Space")
+    page.wait_for_function("document.querySelector('#feedback').textContent.includes('Drift ·')")
+    page.keyboard.up("Space")
+    page.keyboard.up("w")
+    page.keyboard.down("ArrowDown")
+    page.wait_for_function("document.querySelector('#feedback').textContent === 'Braking'")
+    page.keyboard.up("ArrowDown")
+    for view in ("Low chase", "Hood", "Chase"):
+        page.keyboard.press("c")
+        assert page.get_attribute("#camera", "title").startswith(view)
+        page.keyboard.down("v")
+        assert page.get_attribute("#camera", "title") == "Rear view"
+        page.keyboard.up("v")
+        assert page.get_attribute("#camera", "title").startswith(view)
+    page.keyboard.down("v")
+    page.keyboard.press("p")
+    page.wait_for_selector("[data-do=resume]")
+    page.keyboard.up("v")
+    assert page.get_attribute("#camera", "aria-pressed") == "false"
+    page.keyboard.press("p")
+    assert page.is_hidden("dialog")
+    page.keyboard.press("Escape")
+    page.click("[data-do=menu]")
+    page.click("[data-mode=solo]")
+    page.click("#start")
+    assert page.is_hidden("#position") and page.is_hidden("#leaderOne")
+    page.keyboard.down("ArrowUp")
+    page.wait_for_function("Number(document.querySelector('#speed b').textContent) > 5")
+    page.keyboard.up("ArrowUp")
+    page.keyboard.press("r")
+    assert page.inner_text("#clock") == "0:00.000"
+    page.click("#pause")
+    page.click("[data-do=menu]")
+    assert page.is_visible("#lobby") and not errors, errors
+
+
+def check_touch(page):
     session = page.context.new_cdp_session(page)
     page.set_default_timeout(15000)
     errors = []
@@ -22,12 +80,17 @@ def check(page):
     page.locator("#start").tap()
     page.wait_for_function("document.querySelector('#feedback').innerText.includes('Hold Gas')")
     assert page.inner_text("#clock") == "0:00.000"
+    assert page.is_visible("#position")
+    page.locator("#camera").tap()
+    assert page.get_attribute("#camera", "title").startswith("Low chase")
     buttons = {}
     for bit in (1, 2, 4, 8, 16):
         button = page.locator(f'#touch [data-bit="{bit}"]')
         box = button.bounding_box()
         assert box and box["height"] >= 42
         buttons[bit] = dict(x=box["x"] + box["width"]/2, y=box["y"] + box["height"]/2)
+    camera = page.locator("#camera").bounding_box()
+    buttons[0] = dict(x=camera["x"] + camera["width"]/2, y=camera["y"] + camera["height"]/2)
 
     def touch(event, *contacts):
         points = [dict(id=i, **buttons[bit]) for i, bit in contacts]
@@ -38,6 +101,14 @@ def check(page):
           const buttons = Array.from(document.querySelectorAll('#touch .on'), b => Number(b.dataset.bit))
           return buttons.length === bits.length && bits.every(b => buttons.includes(b))
         }""", arg=list(expected))
+
+    # A long camera press only looks back while held, including on cancellation.
+    for release in ("End", "Cancel"):
+        touch("Start", (1, 0))
+        page.wait_for_selector('#camera[aria-pressed="true"]')
+        touch(release)
+        page.wait_for_selector('#camera[aria-pressed="false"]')
+        assert page.get_attribute("#camera", "title").startswith("Low chase")
 
     # Leave a steering button pressed past the typical text-selection threshold.
     touch("Start", (1, 1))
@@ -92,10 +163,14 @@ if __name__ == "__main__":
         Thread(target=server.serve_forever, daemon=True).start()
         browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
         try:
+            tab = browser.new_page(viewport={"width": 1440, "height": 900})
+            check_desktop(tab)
+            tab.close()
+            print("Passed desktop controls, sound, race modes and cameras at 1440 × 900")
             for width, height in [(390, 844), (844, 390)]:
                 tab = browser.new_page(viewport={"width": width, "height": height},
                                        is_mobile=True, has_touch=True)
-                check(tab)
+                check_touch(tab)
                 tab.close()
                 print(f"Passed touch and keyboard checks at {width} × {height}")
         finally:

@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#10181a">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23dcff49' d='M1 28L12 4h6L7 28zm11 0L23 4h6L18 28z'/%3E%3C/svg%3E">
 <title>Nordic Drift · VSKBank Games</title>
-<link rel="stylesheet" href="js/drift/style.css?v=2">
+<link rel="stylesheet" href="js/drift/style.css?v=3">
 </head>
 <body>
 <main id="game">
@@ -27,10 +27,14 @@
     </header>
     <section id="home">
       <div class="title">
-        <small>Norway &nbsp; / &nbsp; Time trial</small>
+        <small id="formatLabel">Norway &nbsp; / &nbsp; Street race</small>
         <h1>NORDIC<br><em>DRIFT</em></h1>
       </div>
       <div class="route">
+        <div class="formats" role="group" aria-label="Race mode">
+          <button data-mode="street" aria-pressed="true">Street race</button>
+          <button data-mode="solo" aria-pressed="false">Time trial</button>
+        </div>
         <div class="row"><small id="stage"></small><span id="weather"></span></div>
         <div class="row"><h2 id="routeName"></h2><div class="arrows"><button id="prev" aria-label="Previous route">‹</button><button id="next" aria-label="Next route">›</button></div></div>
         <div id="routeDetails"></div>
@@ -45,12 +49,17 @@
     <div class="raceTop">
       <div><small id="routeLabel"></small><b id="clock"></b></div>
       <div class="target"><small>Target</small><b id="limit"></b></div>
-      <button id="pause" aria-label="Pause">❚❚</button>
+      <div id="position"><small>Position</small><b id="place"></b></div>
+      <div class="raceActions">
+        <button id="camera" aria-label="Change camera or hold to look back" aria-pressed="false" title="Chase · Change camera (C) · Hold to look back (V)"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.5h4l1.6-2.7h6.8L17 6.5h4a1 1 0 0 1 1 1V19a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7.5a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="4"/></svg></button>
+        <button id="pause" aria-label="Pause">❚❚</button>
+      </div>
     </div>
-    <div class="bar"><i id="progress"></i></div>
+    <div class="bar"><i id="progress"></i><i id="leaderOne" class="marker"></i><i id="leaderTwo" class="marker"></i></div>
+    <div id="passes"></div>
     <div id="feedback"></div>
     <div id="speed"><span id="gear" title="Gear">1</span> <b>0</b> km/h<div id="tach"><i></i></div></div>
-    <div id="keys">← → Steer &nbsp; · &nbsp; ↑ Gas &nbsp; · &nbsp; ↓ Brake &nbsp; · &nbsp; Space Drift &nbsp; · &nbsp; R Restart</div>
+    <div id="keys">← → Steer · ↑ Gas · ↓ Brake · Space Drift · C Camera · V Look back · R Restart</div>
     <div id="touch">
       <button data-bit="1" aria-label="Left"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><path d="M19 5 9 15l10 10"/></svg></button>
       <button data-bit="2" aria-label="Right"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><path d="m11 5 10 10-10 10"/></svg></button>
@@ -65,11 +74,13 @@
   <noscript>Enable JavaScript to play Nordic Drift.</noscript>
 </main>
 <script src="js/drift/vendor/three-0.160.1.min.js"></script>
-<script src="js/drift/engine.js?v=2"></script>
-<script src="js/drift/controls.js?v=2"></script>
-<script src="js/drift/effects.js?v=2"></script>
-<script src="js/drift/car.js?v=2"></script>
-<script src="js/drift/scene.js?v=2"></script>
-<script src="js/drift/app.js?v=2"></script>
+<script src="js/drift/traffic.js?v=3"></script>
+<script src="js/drift/engine.js?v=3"></script>
+<script src="js/drift/controls.js?v=3"></script>
+<script src="js/drift/effects.js?v=3"></script>
+<script src="js/drift/car.js?v=3"></script>
+<script src="js/drift/vehicles.js?v=3"></script>
+<script src="js/drift/scene.js?v=3"></script>
+<script src="js/drift/app.js?v=3"></script>
 </body>
 </html>

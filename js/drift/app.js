@@ -25,7 +25,9 @@
   const validName=name=>typeof name==='string'&&/^[a-z0-9_]{3,16}$/i.test(name)
   read()
   let account=local(online||!validName(store.active)?'Guest':store.active)
-  let p=account.p,route=p.unlocked,remote=false,offset=0,active='',scene,angle=0,toastTimer
+  let p=account.p,route=p.unlocked,remote=false,offset=0,active='',scene,toastTimer
+  const formats={street:'Street race',solo:'Time trial'}
+  let format='street'
   let r=null,mode='menu',ticket=null,frames=[],clockStart,last,acc=0,sound=false
   const dateNow=()=>Date.now()+offset
   function notice(text){
@@ -70,20 +72,22 @@
   function showScene(){
     if(!scene)return
     const driving=r&&mode!=='menu'
-    scene.render(route,driving?r.car:p.car,driving?r:null,p.best[route],angle)
+    scene.render(route,driving?r.car:p.car,driving?r:null,format==='solo'?p.best[route]:null,camera.view,format)
   }
   function home(){
     $('wallet').textContent=money(p.balance)
     $('profile').textContent=account.name
     $('saveState').textContent=!persistent&&!remote?'Session only':remote?'Online profile':'Local profile'
-    const t=tracks[route],best=p.best[route],locked=!Drift.canRace(p,route)
+    const t=tracks[route],best=Drift.records(p,format)[route],locked=!Drift.canRace(p,route)
+    $('formatLabel').textContent='Norway  /  '+formats[format]
+    document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===format)))
     $('stage').textContent='Route 0'+(route+1)+' / 0'+tracks.length
     $('weather').textContent=t.light
     $('routeName').textContent=t.name
     $('routeDetails').innerHTML='<span>'+(t.length/1000).toFixed(1)+' km</span><span>Target <b>'+time(t.limit*1000)+'</b></span><span>Best <b>'+(best?time(best.ms):'—')+'</b></span>'
     $('start').disabled=locked||!scene
     $('start').textContent=locked?'Locked':!scene?'3D unavailable':'Start run'
-    $('unlock').textContent=!scene?'Enable WebGL 2 in your browser to drive.':locked?'Beat the target on '+tracks[route-1].name+' to unlock.':best?'Personal ghost enabled':route===4?'Beat the final target to finish the tour.':'Beat the target to unlock '+tracks[route+1].name+'.'
+    $('unlock').textContent=!scene?'Enable WebGL 2 in your browser to drive.':locked?'Beat the target on '+tracks[route-1].name+' to unlock.':format==='street'?'2 rivals · Two-way traffic · Beat the target to qualify.':best?'Personal ghost enabled':'Clear road · Beat the target to qualify.'
     const car=cars[p.car]
     $('carInfo').innerHTML='<small>'+car.hp+' HP &nbsp; / &nbsp; '+car.drive+'</small><b>'+car.name+' →</b>'
     showScene()
@@ -120,24 +124,30 @@
         return '<div class="card"><div class="row"><h3>'+e.name+'</h3><small>'+(done?'✓ Earned ':'+ ')+money(e.reward)+'</small></div><p>'+e.label+'</p><div class="track"><i style="width:'+100*value/e.goal+'%"></i></div><div class="row"><b>'+value+' / '+e.goal+'</b><span>Resets '+stamp+' · 00:00</span></div></div>'
       }).join('')+'<div class="actions">'+btn('Garage','Garage')+btn('close','Choose route',true)+'</div>')
   }
-  async function board(id=route) {
-    panel('Leaderboard','Fastest drivers','<p>'+(online?'Online accounts · ':'Profiles on this browser · ')+'Best qualifying time per driver, including impact penalties.</p><select id="rankRoute" aria-label="Leaderboard route">'+choices()+'</select><div id="rows">Loading…</div>')
+  async function board(id=route,kind=format) {
+    panel('Leaderboard','Fastest drivers','<p>'+(online?'Online accounts · ':'Profiles on this browser · ')+'Best qualifying time per driver, including impact penalties.</p><div class="row"><select id="rankMode" aria-label="Leaderboard mode">'+Drift.modes.map(m=>'<option value="'+m+'">'+formats[m]+'</option>').join('')+'</select><select id="rankRoute" aria-label="Leaderboard route">'+choices()+'</select></div><div id="rows">Loading…</div>')
     const sel=$('rankRoute')
     sel.value=id
-    sel.onchange=()=>board(Number(sel.value))
+    $('rankMode').value=kind
+    $('rankMode').onchange=()=>board(id,$('rankMode').value)
+    sel.onchange=()=>board(Number(sel.value),kind)
     try{
       read()
-      const entries=online? await api('board?track='+id) : Object.entries(store)
-        .filter(([key,v])=>key.startsWith('user:')&&v.p?.best[id])
-        .map(([,v])=>({name:v.name,...v.p.best[id]})).sort((a,b)=>a.ms-b.ms).slice(0,10)
+      const entries=online? await api('board?track='+id+'&mode='+kind) : Object.entries(store)
+        .filter(([key,v])=>key.startsWith('user:')&&v.p&&Drift.records(v.p,kind)[id])
+        .map(([,v])=>({name:v.name,...Drift.records(v.p,kind)[id]})).sort((a,b)=>a.ms-b.ms).slice(0,10)
       if($('rankRoute')!==sel)return
       $('rows').innerHTML=entries.length?'<table><thead><tr><th>#</th><th>Driver</th><th>Car</th><th>Time</th></tr></thead><tbody>'+
         entries.filter(e=>validName(e.name)).map((e,i)=>'<tr><td>'+(i+1)+'</td><td>'+e.name+'</td><td>'+cars[e.car].name+'</td><td class="value">'+time(e.ms)+'</td></tr>').join('')+'</tbody></table>':'<p>No times yet. Set the first record.</p>'
     }catch{if($('rankRoute')===sel)$('rows').textContent='Scores unavailable. Try again later.'}
   }
   function profile(){
-    const items=[['Starts',p.runs],['Qualified',p.wins],['Routes cleared',Object.keys(p.best).length+' / 5'],['Top speed',p.peak+' km/h'],['Distance',(p.metres/1000).toFixed(1)+' km'],['Drifting',p.drift+' m'],['Cars',p.owned.length+' / 5'],['Earned',money(p.earned)],['Wallet',money(p.balance)]]
-    const records=Object.entries(p.best).map(([id,b])=>'<tr><td>'+tracks[id].name+'</td><td>'+cars[b.car].name+'</td><td>'+time(b.ms)+'</td></tr>').join('')
+    const cleared=Object.keys({...p.best,...p.streetBest}).length
+    const items=[['Starts',p.runs],['Qualified',p.wins],['Routes cleared',cleared+' / 5'],['Top speed',p.peak+' km/h'],['Distance',(p.metres/1000).toFixed(1)+' km'],['Drifting',p.drift+' m'],['Cars',p.owned.length+' / 5'],['Earned',money(p.earned)],['Wallet',money(p.balance)],['Race wins',p.firsts||0],['Overtakes',p.passes||0]]
+    const records=Drift.modes.map(m=>{
+      const rows=Object.entries(Drift.records(p,m)).map(([id,b])=>'<tr><td>'+tracks[id].name+'</td><td>'+cars[b.car].name+'</td><td>'+time(b.ms)+'</td></tr>').join('')
+      return rows?'<h3>'+formats[m]+'</h3><table><tbody>'+rows+'</tbody></table>':''
+    }).join('')
     read()
     local('Guest')
     const users=Object.keys(store).filter(k=>k.startsWith('user:')).map(k=>store[k].name).filter(validName)
@@ -146,7 +156,7 @@
       !persistent?'Storage disabled. Local progress lasts for this tab only.':online?'Guest results stay on this device. Create an account to save online. New accounts start from zero.':
       'Local profiles share this browser and have no passwords. Clearing site data removes them. New drivers start from zero.')+'</p>'+
       '<div class="stats">'+items.map(([k,v])=>'<div><small>'+k+'</small><b>'+v+'</b></div>').join('')+'</div>'+
-      (records?'<table><tbody>'+records+'</tbody></table>':'')+
+      records+
       (remote?'<div class="actions">'+btn('logout','Sign out')+'</div>':
         (!online?'<label>Switch local profile<select id="switch">'+users.map(n=>'<option '+(n===account.name?'selected':'')+'>'+n+'</option>').join('')+'</select></label>':'')+
         '<form id="driver"><label>Driver name<input name="name" required minlength="3" maxlength="16" autocomplete="username" pattern="[a-zA-Z0-9_]{3,16}" placeholder="Letters, numbers or _"></label>'+
@@ -178,9 +188,9 @@
     }
   }
   function help(){
-    panel('Help','How to drive','<p>Hold Gas, ↑ or W to launch after the countdown. Lift to coast. Beat the route target to unlock the next stage. A barrier impact slows the car and adds two seconds.</p><table>'+
-      [['Gas','↑ or W'],['Steer','← → or A D'],['Brake','↓ or S'],['Drift','Space'],['Pause / resume','Esc or P'],['Restart','R']].map(([a,b])=>'<tr><td>'+a+'</td><td>'+b+'</td></tr>').join('')+
-      '</table><p>Use your left thumb to steer. Slide your right thumb from Gas to Drift above '+Drift.driftSpeed+' km/h to kick the rear out. Steer into a bend to choose a direction, then countersteer and return to Gas to straighten up. Brake before tight bends. Your best run appears as a ghost when ahead.</p><p>Complete challenges for '+currency.name+'. Your finish time determines which period counts.</p>')
+    panel('Help','How to drive','<p>Hold Gas, ↑ or W to launch. Lift to coast. Beat the target time to unlock the next stage in either mode.</p><p>In Street race, beat Iris (orange) and Axel (blue) across the line. Watch for oncoming headlights. Impacts cost two seconds on the clock. Time trial has a clear road and a separate leaderboard.</p><table>'+
+      [['Gas','↑ or W'],['Steer','← → or A D'],['Brake','↓ or S'],['Drift','Space'],['Camera','C or tap camera'],['Look back','Hold V or hold camera'],['Pause / resume','Esc or P'],['Restart','R']].map(([a,b])=>'<tr><td>'+a+'</td><td>'+b+'</td></tr>').join('')+
+      '</table><p>Use your left thumb to steer. Slide your right thumb from Gas to Drift above '+Drift.driftSpeed+' km/h to kick the rear out. Steer into a bend to choose a direction, then countersteer and return to Gas to straighten up. Brake before tight bends. In Time trial, your best run appears as a ghost when ahead.</p><p>Complete challenges for '+currency.name+'. Your finish time determines which period counts.</p>')
   }
   let busy=false
   async function guarded(fn){
@@ -209,10 +219,11 @@
   }
   function engine(enabled){audio?.update(enabled&&sound?r:null)}
   const controls=drivingControls($('hud'))
+  const camera=cameraControls($('camera'),showScene)
   const speedLabel=$('speed').querySelector('b')
   const revBar=$('tach').firstElementChild
   function menu(){
-    mode='menu';r=null;controls.clear();close();engine(false)
+    mode='menu';r=null;controls.clear();camera.clear();close();engine(false)
     $('hud').hidden=true;$('lobby').hidden=false
     home()
   }
@@ -220,11 +231,12 @@
     if(!scene||!Drift.canRace(p,route))return
     audioInit()
     if(remote){
-      const start=await api('start',{name:account.name,track:route,car:p.car})
+      const start=await api('start',{name:account.name,track:route,car:p.car,mode:format})
       ticket=start.ticket
     }
-    controls.clear();close()
-    r=Drift.race(route,p.car);frames=[]
+    controls.clear();camera.clear();close()
+    r=Drift.race(route,p.car,format);frames=[]
+    for(const id of ['position','leaderOne','leaderTwo','passes'])$(id).hidden=!r.traffic
     mode='count';clockStart=performance.now();acc=0
     $('lobby').hidden=true;$('hud').hidden=false
     $('routeLabel').textContent=tracks[route].name
@@ -240,7 +252,7 @@
   function pause(){
     if(mode!=='run'&&mode!=='count')return
     cancelAnimationFrame(animation)
-    controls.clear();engine(false);mode='paused'
+    controls.clear();camera.clear();engine(false);mode='paused'
     panel('Paused','Paused','<p>'+tracks[route].name+' · '+cars[p.car].name+'</p><div class="actions">'+btn('resume','Resume',true)+btn('retry','Restart')+btn('menu','Exit run')+'</div>',false)
   }
   function resume(){
@@ -255,9 +267,17 @@
     $('gear').textContent=r.gear
     revBar.style.transform='scaleX('+r.rpm/7200+')'
     $('tach').classList.toggle('high',r.rpm>6300)
-    $('progress').style.width=(r.s/tracks[route].length*100)+'%'
+    const length=tracks[route].length
+    $('progress').style.width=(r.s/length*100)+'%'
+    if(r.traffic){
+      const {cars,place,passes}=r.traffic
+      $('place').textContent=r.frame?place+'/3':'–/3'
+      $('passes').textContent=passes+' passed'
+      $('leaderOne').style.left=Drift.clamp(cars[0].s/length*100,0,100)+'%'
+      $('leaderTwo').style.left=Drift.clamp(cars[1].s/length*100,0,100)+'%'
+    }
     let message=''
-    if(r.cooldown>0)message='Barrier  +2 s'
+    if(r.cooldown>0)message=r.impact+'  +2 s'
     else if(r.braking)message='Braking'
     else if(r.drifting)message='Drift · '+Math.floor(r.drift)+' m'
     else if(controls.mask&16)message='Drift from '+Drift.driftSpeed+' km/h'
@@ -286,12 +306,29 @@
       hud()
       if(r.frame)showScene()
       if(r.done){
-        mode='finish';engine(false);controls.clear()
+        mode='finish';engine(false);controls.clear();camera.clear()
         saveRun()
         return
       }
     }
     if(mode==='count'||mode==='run')animation=requestAnimationFrame(loop)
+  }
+  function streetResult(track){
+    if(!r.traffic)return ''
+    const {place,passes,contacts,cars}=r.traffic
+    const finished=r.s>=track.length
+    const position=finished?['','1st','2nd','3rd'][place]+' of 3':'Did not finish'
+    const count=(n,label)=>n+' '+label+(n===1?'':'s')
+    // Keep gaps factual at the moment we cross. Trailing rivals do not yet
+    // have a finish time, so show the remaining distance for those cars.
+    const order=(a,b)=>a.finish&&b.finish?a.finish-b.finish:b.s-a.s
+    const margins=finished?cars.slice(0,2).sort(order).map(c=>{
+      const gap=c.finish===r.frame?'photo finish':c.finish?
+        ((r.frame-c.finish)/Drift.hz).toFixed(2)+' s ahead':Math.ceil(track.length-c.s)+' m behind'
+      return '<span class="rival'+c.id+'">'+RoadTraffic.rivals[c.id].name+' · '+gap+'</span>'
+    }).join(''):''
+    return '<div class="finishLine"><strong>'+position+'</strong> · '+count(passes,'overtake')+' · '+
+      count(contacts,'traffic impact')+(margins?'<div class="margins">'+margins+'</div>':'')+'</div>'
   }
   async function saveRun(){
     panel('Saving','Saving run…','',false)
@@ -306,7 +343,7 @@
     const next=r.won&&route<tracks.length-1
     const track=tracks[route]
     const rewards=outcome.rewards.map(e=>'<div class="card row"><b>'+e.name+' completed</b><b class="value">+ '+money(e.amount)+'</b></div>').join('')
-    panel('Result',title,'<p>'+track.name+' · '+cars[r.car].name+'</p><div class="stats"><div><small>Time</small><b>'+time(r.ms)+'</b></div><div><small>Penalty</small><b>+'+r.hits*2+' s</b></div><div><small>Top speed</small><b>'+Math.round(r.peak)+' km/h</b></div></div>'+
+    panel('Result',title,'<p>'+formats[format]+' · '+track.name+' · '+cars[r.car].name+'</p>'+streetResult(track)+'<div class="stats"><div><small>Total time</small><b>'+time(r.ms)+'</b></div><div><small>Penalty</small><b>+'+r.hits*2+' s</b></div><div><small>Top speed</small><b>'+Math.round(r.peak)+' km/h</b></div></div>'+
       '<p>'+(outcome.unlocked?tracks[p.unlocked].name+' unlocked.':r.won&&route===4?'All five routes cleared!':r.won?'Target beaten.':'Finish in '+time(track.limit*1000)+' including penalties. Brake before tight bends.')+'</p>'+rewards+
       '<div class="actions">'+(next?btn('next','Next route',true):'')+btn('retry','Retry',!next)+btn('menu','Menu')+'</div>',false)
   }
@@ -340,6 +377,11 @@
   $('prev').onclick=()=>choose(-1)
   $('next').onclick=()=>choose(1)
   $('start').onclick=()=>guarded(begin)
+  document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{
+    if(busy||format===b.dataset.mode)return
+    format=b.dataset.mode
+    home()
+  })
   $('pause').onclick=pause
   $('help').onclick=help
   $('sound').onclick=()=>{sound=!sound;audioInit();$('sound').textContent='Sound '+(sound?'on':'off')}
@@ -353,8 +395,13 @@
     if(e.repeat)return
     if(e.code==='Escape'||e.code==='KeyP'){e.preventDefault();pause()}
     if(e.code==='KeyR'){pause();guarded(begin)}
+    if(e.code==='KeyC')camera.cycle()
+    if(e.code==='KeyV')camera.look(true)
   })
-  addEventListener('keyup',e=>controls.key(e,false))
+  addEventListener('keyup',e=>{
+    controls.key(e,false)
+    if(e.code==='KeyV')camera.look(false)
+  })
   addEventListener('pagehide',pause)
   addEventListener('blur',pause)
   document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()})

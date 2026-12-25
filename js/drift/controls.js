@@ -1,4 +1,48 @@
 'use strict'
+// Looking back is momentary. Keep the selected driving view, even if the
+// browser cancels a touch or the driver pauses while looking behind.
+function cameraControls(button,refresh){
+  const labels=['Chase','Low chase','Hood']
+  let selected=0,key=false,held=false,pointer=null,timer
+  function update(){
+    const rear=key||held
+    button.setAttribute('aria-pressed',String(rear))
+    button.title=rear?'Rear view':labels[selected]+' · Change camera (C) · Hold to look back (V)'
+    refresh()
+  }
+  function cycle(){selected=(selected+1)%labels.length;update()}
+  function clear(){
+    clearTimeout(timer)
+    pointer=null
+    const changed=held||key
+    held=key=false
+    if(changed)update()
+  }
+  button.addEventListener('pointerdown',e=>{
+    if(e.button!==0||pointer!==null)return
+    e.preventDefault()
+    pointer=e.pointerId
+    try{button.setPointerCapture(pointer)}catch{}
+    timer=setTimeout(()=>{held=true;update()},280)
+  })
+  function release(e){
+    if(e.pointerId!==pointer)return
+    clearTimeout(timer)
+    pointer=null
+    if(held){held=false;update()}
+    else if(e.type==='pointerup'&&button.contains(document.elementFromPoint(e.clientX,e.clientY)))cycle()
+  }
+  window.addEventListener('pointerup',release,true)
+  window.addEventListener('pointercancel',release,true)
+  button.addEventListener('lostpointercapture',release)
+  button.addEventListener('click',e=>{if(!e.detail)cycle()})
+  return {
+    clear,cycle,
+    look(down){if(key!==down){key=down;update()}},
+    get view(){return key||held?3:selected}
+  }
+}
+
 // One source per finger or physical key. Releasing one must not cancel the others.
 function drivingControls(hud) {
   const pad=hud.querySelector('#touch')

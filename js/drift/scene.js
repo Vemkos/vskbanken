@@ -5,127 +5,96 @@ function createScene(host) {
   const renderer=new T.WebGLRenderer({alpha:true,antialias:true,powerPreference:'high-performance'})
   renderer.setClearColor(0,0)
   const sky=document.createElement('canvas')
-  sky.width=3000;sky.height=1080
+  sky.width=2550;sky.height=1180
   host.append(sky,renderer.domElement)
   const ctx=sky.getContext('2d')
   const sun=new T.DirectionalLight(0xffe5bd,2.7)
   sun.position.set(8,7,-8)
   const ambient=new T.HemisphereLight(0xeaf4ff,0xa3a2af,2.25)
   world.add(sun,ambient)
-  const sunset=['#f6a068','#f4c28f','#ffdeaa','#8c93c1','#ff8980']
   let seed=1
   const random=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)
+  // Panoramas contain only distant scenery. The road, lights, moving traffic
+  // and roadside geometry are drawn in world space above this horizon.
+  const skies=[
+    ['js/drift/atlantic.webp',0,1,.574],
+    ['js/drift/day.webp',0,2,.701],
+    ['js/drift/day.webp',1,2,.48],
+    ['js/drift/night.webp',0,2,.647],
+    ['js/drift/night.webp',1,2,.61]
+  ]
+  const loaded=new Map()
+  const sunrise=new T.Color(0xffcf92),moonlight=new T.Color(0xadc9ff)
   function background(id) {
-    const night=id>=3
-    const horizon=sunset[id]
-    const g=ctx.createLinearGradient(0,0,0,670)
-    g.addColorStop(0,night?'#070f25':id===2?'#2b6486':'#314d70')
-    g.addColorStop(.47,night?'#30497a':'#95b4c0')
-    g.addColorStop(.82,horizon)
-    g.addColorStop(1,'#ffe5be')
-    ctx.fillStyle=g;ctx.fillRect(0,0,3000,1080)
-    if(night) for(let j=0;j<500;j++){
-      ctx.fillStyle='rgba(230,248,255,'+random()+')'
-      ctx.fillRect(random()*3000,random()*400,2,2)
-    }
-    for(let j=0;j<150;j++){
-      const x=random()*3000,y=100+random()*380
-      ctx.fillStyle=night?'#96d8ff0a':'#ffd3ae27'
-      ctx.beginPath();ctx.ellipse(x,y,30+random()*210,1+random()*4,-.06,0,7);ctx.fill()
-    }
-    if(id===3) for(let x=0;x<3000;x+=2) {
-      const y=220+72*Math.sin(x*.006)+31*Math.cos(x*.012)
-      const a=ctx.createLinearGradient(x,y-180,x,y+38)
-      a.addColorStop(0,'#45ffed00');a.addColorStop(.78,'#45ffed77');a.addColorStop(1,'#45ffed00')
-      ctx.fillStyle=a;ctx.fillRect(x,y-180,2,224)
-    }
-    const sx=1830,sy=414
-    const glow=ctx.createRadialGradient(sx,sy,16,sx,sy,370)
-    glow.addColorStop(0,night?'#eaefffdd':'#ffefa0ff')
-    glow.addColorStop(.26,night?'#adcfff35':'#ffbc796d')
-    glow.addColorStop(1,'#ffaf7100')
-    ctx.fillStyle=glow;ctx.fillRect(0,0,3000,1080)
-    ctx.fillStyle=night?'#d2e9ff':'#fffadb'
-    ctx.beginPath();ctx.arc(sx,sy,night?20:37,0,7);ctx.fill()
-    // Layered ridges with rock faces, snow lines and atmospheric haze.
-    for(let layer=0;layer<5;layer++) {
-      const phase=random()*7, profile=[]
-      const base=496+layer*30
-      for(let x=0;x<=3000;x++) {
-        const d=Math.min(1,Math.abs(x-sx)/405)
-        let h=(125+layer*8)*d
-        for(let j=0;j<8;j++) h+=Math.sin(x*.009*2**j+phase*j+phase)*(10+d*65)*.49**j
-        profile.push(base-h)
-      }
-      const shade=ctx.createLinearGradient(0,base-165,0,660)
-      const rock=['#83798c','#67687d','#435369','#324a59','#173441'][layer]
-      shade.addColorStop(0,rock);shade.addColorStop(1,night?'#23283f':'#bd9e92')
-      ctx.fillStyle=shade
-      ctx.beginPath();ctx.moveTo(0,1080)
-      for(let x=0;x<3000;x++)ctx.lineTo(x,profile[x])
-      ctx.lineTo(3000,1080);ctx.closePath();ctx.fill()
-      for(let x=0;x<2996;x+=3) {
-        const h=profile[x],rise=profile[x+3]-h
-        ctx.fillStyle=rise*(sx-x)>0?'#ffca9d1b':'#061e381c'
-        ctx.beginPath();ctx.moveTo(x,h);ctx.lineTo(x+4,h+rise);ctx.lineTo(x+9+random()*16,h+52+random()*75);ctx.fill()
-        if(layer<3 && h<base-155+random()*21) {
-          ctx.fillStyle=night?'#adcdfa58':'#fff3e1a0'
-          ctx.beginPath();ctx.moveTo(x,h);ctx.lineTo(x+4,h+rise);ctx.lineTo(x+random()*22,h+random()*38);ctx.fill()
+    const night=id>=3,[src,row,rows,water]=skies[id]
+    const haze=[0xf6c385,0xb7d0d4,0xb1cde2,0x395f80,0x354264][id]
+    world.fog=new T.FogExp2(haze,id===1 ? .006 : .0036)
+    sun.color.copy(night?moonlight:id===0?sunrise:new T.Color(0xfff5e3))
+    sun.intensity=night?1.1:3.1
+    ambient.intensity=night?1.14:1.7
+    sun.position.set(id===0?5:8,id===0?2.6:7,-9)
+    const fallback=ctx.createLinearGradient(0,0,0,1180)
+    fallback.addColorStop(0,night?'#051024':'#264a75')
+    fallback.addColorStop(.46,'#'+haze.toString(16))
+    fallback.addColorStop(1,night?'#0a182b':'#19476b')
+    ctx.fillStyle=fallback;ctx.fillRect(0,0,2550,1180)
+    function apply(img){
+      if(track.id!==id)return
+      const height=img.naturalHeight/rows
+      const start=row*height+2
+      const y=544-water*850
+      ctx.drawImage(img,0,start,img.naturalWidth,height-4,0,y,2550,850)
+      if(y>0)ctx.drawImage(img,0,start,img.naturalWidth,1,0,0,2550,y+1)
+      // Continue the last band of water below the camera on steep descents.
+      ctx.drawImage(img,0,start+height-38,img.naturalWidth,34,0,y+849,2550,332-y)
+      const env=document.createElement('canvas')
+      env.width=768;env.height=384
+      const c=env.getContext('2d')
+      c.drawImage(sky,0,0,2550,544,0,0,768,192)
+      const floor=c.createLinearGradient(0,192,0,384)
+      floor.addColorStop(0,night?'#10223d':'#2e3a45')
+      floor.addColorStop(1,'#14171d')
+      c.fillStyle=floor;c.fillRect(0,192,768,192)
+      if(id===4){
+        for(let i=0;i<50;i++){
+          c.fillStyle=['#4fe8ff','#ff3558','#fff7cb','#257ccc'][i%4]
+          c.fillRect(i*15,91+33*Math.sin(i),3,80)
         }
       }
+      const tex=new T.CanvasTexture(env)
+      tex.mapping=T.EquirectangularReflectionMapping
+      tex.colorSpace=T.SRGBColorSpace
+      world.environment?.dispose()
+      world.environment=tex
     }
-    // Mirror the actual ridgeline. A horizontal ripple grows with viewing angle.
-    const waterline=498
-    const water=ctx.createLinearGradient(0,waterline,0,995)
-    water.addColorStop(0,night?'#414e70':'#9eb1bb')
-    water.addColorStop(.33,night?'#192c4c':'#497388')
-    water.addColorStop(1,night?'#111b37':'#213c53')
-    ctx.fillStyle=water
-    ctx.fillRect(0,waterline,3000,1080-waterline)
-    const reflection=document.createElement('canvas')
-    reflection.width=sky.width
-    reflection.height=waterline
-    reflection.getContext('2d').drawImage(sky,0,0)
-    ctx.globalAlpha=.54
-    for(let y=0;y<415;y+=2){
-      const offset=(random()-.5)*(.15*y+2)
-      ctx.drawImage(reflection,0,waterline-y-2,3000,2,offset,waterline+y,3000,2)
+    let img=loaded.get(src)
+    if(!img){
+      img=new Image()
+      loaded.set(src,img)
+      img.src=src
     }
-    ctx.globalAlpha=1
-    for(let i=0;i<14500;i++){
-      const y=420*random()**2,x=random()*3000
-      ctx.fillStyle=Math.abs(x-sx)<(32+y*.38)*random()?(night?'#f8faff77':'#fff5ca99'):i%2?'#061e342e':'#e2f4ff38'
-      ctx.fillRect(x,waterline+y,2+random()*(9+y*.16),.5+y*.005)
+    if(img.complete&&img.naturalWidth)apply(img)
+    else img.onload=()=>{
+      if(track.id!==id)return
+      apply(img)
+      if(w&&h&&car)renderer.render(world,camera)
     }
-    if(night){ctx.fillStyle='#08183354';ctx.fillRect(0,0,3000,1080)}
-    world.fog=new T.FogExp2(night?0x485174:id===1?0xbcc1bc:0xcfae9a,id===1?.006:.004)
-    sun.intensity=night?.9:2.55
-    ambient.intensity=night?1.55:2.15
   }
-  // A lightweight sky reflection for the paint, windscreen and alloy.
-  const env=document.createElement('canvas')
-  env.width=512;env.height=256
-  const ec=env.getContext('2d'),eg=ec.createLinearGradient(0,0,0,256)
-  for(const [n,c] of [[0,'#658bb2'],[.33,'#fafaff'],[.45,'#ffd6a3'],[.5,'#363754'],[.6,'#1c2838'],[1,'#778797']])eg.addColorStop(n,c)
-  ec.fillStyle=eg;ec.fillRect(0,0,512,256)
-  ec.fillStyle='#ffffff';ec.fillRect(30,12,80,98);ec.fillRect(220,45,14,101)
-  const tex=new T.CanvasTexture(env)
-  tex.mapping=T.EquirectangularReflectionMapping
-  tex.colorSpace=T.SRGBColorSpace
-  world.environment=tex
   let car,ghost,ghostId,road,track,carId
+  const leadIn=450 // scenery behind the start line for the reverse camera
   let points=[]
   function dispose(group) {
     if(!group)return
     world.remove(group)
     group.traverse(obj=>{
+      if(obj.isInstancedMesh)obj.dispose()
       obj.geometry?.dispose()
-      obj.material?.map?.dispose()
+      if(obj.material?.map!==fleet.bloom)obj.material?.map?.dispose()
       obj.material?.dispose()
     })
   }
   function point(s,x=0,y=0) {
-    const i=Math.floor(s),a=points[i+50],b=points[i+51],v=s-i
+    const i=Math.floor(s),a=points[i+leadIn],b=points[i+leadIn+1],v=s-i
     const ang=a.a+(b.a-a.a)*v
     return {x:a.x+(b.x-a.x)*v+Math.cos(ang)*x,y:Drift.height(track,s)+y,z:a.z+(b.z-a.z)*v+Math.sin(ang)*x,a:ang}
   }
@@ -211,9 +180,59 @@ function createScene(host) {
   // Surface UVs encode road coordinates in metres. Project lights into that
   // space to follow hills without a pair of full-scene shadow maps on phones.
   const lights={value:new T.Vector4()}
+  const fleet=createFleet(world)
+  const headlampGlow=new T.SpriteMaterial({map:fleet.bloom,color:0xfff6df,transparent:true,
+    depthWrite:false,blending:T.AdditiveBlending})
+  const headlamps=[-1,1].map(side=>{
+    const light=new T.Sprite(headlampGlow)
+    light.position.set(.65*side,.565,-2.33)
+    light.scale.set(3.2,1.9,1)
+    return light
+  })
+  const wetness={value:0}
+  const viewDirection={value:1}
+  const sunlight={value:new T.Vector4()}
+  // Project the hull and roof along the sun vector. The swept rectangles
+  // are tested in road space so the shadow follows hills and turns.
+  function roadShade(shader){
+    shader.uniforms.lamps=lights
+    shader.uniforms.trafficLamps={value:fleet.lamps}
+    shader.uniforms.sunlight=sunlight
+    shader.fragmentShader=`
+      uniform vec4 lamps, trafficLamps[5], sunlight;
+      float sweep(vec2 p, vec2 box, vec2 shift){
+        p-=shift*.5;
+        vec2 edge=abs(p)-box-abs(shift)*.5;
+        vec2 n=normalize(vec2(-shift.y,shift.x));
+        return max(max(edge.x,edge.y),abs(dot(n,p))-dot(abs(n),box));
+      }
+      float carShade(vec2 p,vec2 ray){
+        float hood=sweep(p,vec2(.97,2.07),ray*.76);
+        float roof=sweep(p+vec2(0.,.22)-ray*.76,vec2(.73,1.09),ray*.56);
+        return 1.-smoothstep(-.10,.16,min(hood,roof));
+      }
+    `+shader.fragmentShader.replace('#include <map_fragment>',`
+      #include <map_fragment>
+      vec2 road=vMapUv*14.-vec2(7.,0.);
+      vec2 ray=sunlight.xy;
+      mat2 rotation=mat2(sunlight.w,sunlight.z,-sunlight.z,sunlight.w);
+      float shade=carShade(rotation*(road-lamps.xy),rotation*ray);
+      for(int i=0;i<5;i++){
+        vec2 local=road-trafficLamps[i].xy;
+        if(abs(local.y)<9.)shade=max(shade,carShade(local,ray));
+      }
+      float rail=sign(ray.x)*road.x+6.65;
+      float stripe=abs(rail-abs(ray.x)*.55)-abs(ray.x)*.12;
+      shade=max(shade,.83*(1.-smoothstep(-.02,.08,stripe)));
+      diffuseColor.rgb*=mix(vec3(1.),vec3(.37,.43,.54),shade);
+    `)
+  }
   function roadLights(shader){
     shader.uniforms.lamps=lights
-    shader.fragmentShader='uniform vec4 lamps;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+    shader.uniforms.trafficLamps={value:fleet.lamps}
+    shader.uniforms.wetness=wetness
+    shader.uniforms.viewDirection=viewDirection
+    shader.fragmentShader='uniform vec4 lamps, trafficLamps[5]; uniform float wetness, viewDirection;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       float roadX=vMapUv.x*14.0-7.0;
       float roadS=vMapUv.y*14.0;
@@ -224,8 +243,34 @@ function createScene(host) {
       float tail=1.0-smoothstep(0.0,1.35,abs(side-0.67));
       tail*=smoothstep(-5.2,-2.2,d)*(1.0-smoothstep(-2.2,-1.6,d));
       vec2 street=vec2(roadX+4.0,mod(roadS+12.0,24.0)-12.0);
-      diffuseColor.rgb*=1.0+beam*vec3(4.1,4.7,4.9)+vec3(2.3,1.6,0.6)*exp(-dot(street,street)*0.027);
-      diffuseColor.rgb+=vec3(0.048,0.002,0.001)*tail*(0.25+lamps.w);
+      float ripple=texture2D(map,vec2(vMapUv.x,vMapUv.y*2.9)).r*36.0;
+      float gloss=wetness*clamp(ripple,0.12,1.7);
+      float sx=roadX+0.13*sin(roadS*34.0)+.4*(ripple-.55);
+      diffuseColor.rgb*=1.0+beam*vec3(3.7,4.2,4.6)+vec3(2.7,1.7,0.96)*exp(-dot(street,street)*.025);
+      diffuseColor.rgb+=vec3(0.25,0.006,0.001)*tail*(.38+lamps.w)*gloss;
+      vec3 reflection=vec3(0.);
+      if(viewDirection<0.0){
+        float strip=1.0-smoothstep(0.,.52+max(d,0.)*.048,abs(abs(sx-lamps.x)-.64));
+        reflection+=vec3(.52,.59,.68)*strip*smoothstep(1.9,2.4,d)*(1.-smoothstep(2.4,10.,d));
+      }
+      for(int i=0;i<5;i++){
+        vec4 npc=trafficLamps[i];
+        float back=(npc.y-roadS)*viewDirection-2.09;
+        if(back>0.0&&back<32.0){
+          float mirrorX=mix(npc.x,lamps.x,clamp(back/(max(0.,(npc.y-lamps.y)*viewDirection)+7.5),0.,.87)*.55);
+          float roadDist=abs(abs(sx-mirrorX)-.64);
+          float falloff=1.0-smoothstep(0.0,.45+back*.059,roadDist);
+          float lengthFactor=1.0-smoothstep(0.0,npc.z>0.?14.:29.,back);
+          vec3 glow=npc.z>0.?npc.w*vec3(.59,.013,.003):vec3(.75,.83,1.0);
+          reflection+=glow*falloff*lengthFactor*lengthFactor;
+        }
+      }
+      float city=step(.9,wetness);
+      vec3 sign=sin(roadS*.064)>0.?vec3(.005,.17,.25):vec3(.32,.007,.047);
+      float lane=abs(abs(sx)-4.45);
+      reflection+=sign*city*(1.0-smoothstep(0.,2.4,lane))*(.28+.18*cos(roadS*.31));
+      reflection+=vec3(.26,.168,.071)*exp(-abs(sx+3.96)*1.2-street.y*street.y*.016);
+      diffuseColor.rgb+=gloss*reflection;
     `)
   }
   function course(t) {
@@ -236,12 +281,21 @@ function createScene(host) {
     road=new T.Group();world.add(road)
     points=[]
     let x=0,z=0
-    for(let s=-50;s<=t.length+510;s++){
-      const a=Drift.heading(t,s)
+    for(let s=-leadIn;s<=t.length+510;s++){
+      const a=s<0?t.bend*(Math.cos(s/63)-1):Drift.heading(t,s)
       points.push({x,z,a})
       x+=Math.sin(a);z-=Math.cos(a)
     }
     const night=t.id>=3,snow=t.id===3,city=t.id===4
+    wetness.value=city?1:.5
+    let facade
+    if(city){
+      facade=new T.TextureLoader().load('js/drift/facades.webp',()=>{
+        if(track===t)renderer.render(world,camera)
+      })
+      facade.colorSpace=T.SRGBColorSpace
+      facade.anisotropy=4
+    }
     const trees=city?null:conifers(snow),grass=city?null:hillside(snow)
     const slope=s=>5.4+2.6*Math.sin(s*.038)+.82*Math.sin(s*.22)
     const asphalt=document.createElement('canvas')
@@ -269,10 +323,10 @@ function createScene(host) {
       if(!cache.has(v)) cache.set(v,new T.Color(v).toArray())
       return cache.get(v)
     }
-    for(let start=-30;start<t.length+460;start+=100){
+    for(let start=20-leadIn;start<t.length+460;start+=100){
       const batch=new T.Group();road.add(batch);batch.userData.s=start
-      const pos=[],colors=[],surface=[],uv=[]
-      const pines=[],pineUV=[],terrain=[],terrainUV=[]
+      const pos=[],colors=[],surface=[],uv=[],glows=[],glowColors=[]
+      const pines=[],pineUV=[],terrain=[],terrainUV=[],blocks=[],windows=[]
       function mapped(vertices,coords,corners,u0,u1){
         for(const i of [0,1,2,2,3,0]){
           const p=corners[i]
@@ -297,6 +351,20 @@ function createScene(host) {
           surface.push(p.x,p.y,p.z);uv.push(f,(s+ds)/14)
         }
         if(s%8===0)band(s,-.07,.07,.025,0xe6b453,3.5)
+        // Reflective chevrons on the outside of tighter bends.
+        if(s>42&&s<t.length&&s%18===0){
+          const curve=Drift.heading(t,s+10)-Drift.heading(t,s-10)
+          if(Math.abs(curve)>.14){
+            const dir=Math.sign(curve)
+            const sign=(x,y)=>point(s,dir*(x-7.48),y)
+            quad(sign(-.06,0),sign(.06,0),sign(.06,1.36),sign(-.06,1.36),0x777f81)
+            quad(sign(-.59,1.17),sign(.59,1.17),sign(.59,2.33),sign(-.59,2.33),0x101820)
+            const arrow=(x,y)=>point(s-.016,dir*(x-7.48),1.75+y)
+            for(const k of [-1,1]){
+              quad(arrow(-.42,k*.48),arrow(-.04,k*.48),arrow(.42,0),arrow(.04,0),0xffd75c)
+            }
+          }
+        }
         for(const k of [-1,1]){
           const bank=k<0||t.id===2||city
           band(s,k*5.96,k*6.1,.025,0xecdfc9)
@@ -306,7 +374,14 @@ function createScene(host) {
               point(s,k*9,-.035),point(s+2,k*9,-.035),
               point(s+2,k*25,slope(s+2)),point(s,k*25,slope(s))
             ],s/14,(s+2)/14)
-          }else if(city)band(s,k*9,k*25,-.035,0x222e39)
+          }else if(city){
+            if(k<0||s>115&&Math.sin(s*.011)>-.42)band(s,k*9,k*25,-.035,0x111c2b)
+            if(k>0){
+              wall(s,8.4,.08,.98,0x1a2d42,2)
+              wall(s,8.36,.88,.95,0x62caff,2)
+              wall(s,8.37,.25,.29,0x93857d,2)
+            }
+          }
           else{
             const bottom=d=>point(d,k*16,-6-t.id*3-Drift.height(t,d))
             quad(point(s,k*9,-.035),point(s+2,k*9,-.035),bottom(s+2),bottom(s),night?0x26384b:0x404c46)
@@ -322,15 +397,29 @@ function createScene(host) {
             wall(s,k*6.59,.58,1.09,0xf7f1e1,.135)
             quad(point(s,k*6.48,.88),point(s,k*6.7,.88),point(s,k*6.7,1.02),point(s,k*6.48,1.02),0xff582a)
           }
-          if(city&&s%12===0) {
-            const d=11+random()*3, h=8+random()*28
-            wall(s,k*d,0,h,0x172438,10)
-            quad(point(s,k*d),point(s,k*(d+8)),point(s,k*(d+8),h),point(s,k*d,h),0x25344d)
-            for(let y=3;y<h-1;y+=2.8)for(let n=0;n<4;n++)if(random()<.6)wall(s+n*2.4,k*(d-.08),y,y+.94,random()<.5?0xf5b673:0x76b3c9,1.35)
+          if(city&&s%20===0&&(k<0||s>110&&Math.sin(s*.011)>-.42)){
+            const depth=11+random()*4,levels=1+Math.floor(random()**2*3)
+            const tile=Math.floor(random()*4),u=tile%2*.5,v=tile<2 ? .5 : 0
+            const base=Drift.height(t,s)-3
+            const footprint=[point(s,k*depth),point(s+18.5,k*depth),point(s+18.5,k*(depth+12)),point(s,k*(depth+12))]
+            for(let a=0;a<4;a++){
+              const left=footprint[a],right=footprint[(a+1)%4]
+              for(let floor=0;floor<levels;floor++){
+                const low=base+floor*17
+                for(const j of [0,1,2,2,3,0]){
+                  const end=j===1||j===2,m=end?right:left
+                  blocks.push(m.x,low+(j>=2?17:0),m.z)
+                  windows.push(u+(end ? .495 : .005),v+(j>=2 ? .495 : .005))
+                }
+              }
+            }
+            const tint=[0x6ddcfa,0xffc689,0xff3567,0xffdb88][tile]
+            wall(s,k*(depth-.18),3.55,3.7,tint,18.5)
+            wall(s,k*(depth-.20),3.2,3.55,0x10131c,18.5)
           }
           if(bank&&!city){
             for(const row of [0,1]){
-              if(random()<(row?.2:.4))continue
+              if(random()<(row ? .2 : .4))continue
               const d=10+row*7+random()*6,h=5+row*3+random()*9
               const root=point(s,k*d,(d-9)*slope(s)/16-.50)
               const index=Math.floor(random()*4)
@@ -344,8 +433,16 @@ function createScene(host) {
           }
         }
         if((city||snow)&&s%24===0){
-          wall(s,-6.9,0,7,0x111c2b,.2)
-          quad(point(s,-7,7),point(s,-4,7),point(s,-4,7.19),point(s,-7,7.19),0xffc586)
+          const side=city&&s%48?1:-1
+          const mast=(x,h)=>point(s,side*x,h)
+          quad(mast(6.92,0),mast(7.09,0),mast(7.09,7.3),mast(6.92,7.3),0x3b4555)
+          wall(s,7*side,0,7.3,0x1c2330,.14)
+          quad(mast(7,7.17),mast(4,7.17),mast(4,7.32),mast(7,7.32),0x535660)
+          quad(mast(5.3,7),mast(4,7),mast(4,7.17),mast(5.3,7.17),side===1?0xb1deff:0xffce90)
+          const bulb=mast(4.46,6.95)
+          glows.push(bulb.x,bulb.y,bulb.z)
+          glowColors.push(...color(side===1?0xb1deff:0xffce90))
+          if(city)quad(mast(6.89,2.5),mast(6.82,2.5),mast(6.82,5.5),mast(6.89,5.5),side===1?0xed4376:0x39ccee)
         }
         if(s===t.length||s===Math.round(t.length/4)*Math.round(s/(t.length/4))&&s>0&&s<t.length) {
           for(let k of [-1,1]) {
@@ -364,18 +461,29 @@ function createScene(host) {
         geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
         geo.setAttribute(name,new T.Float32BufferAttribute(attribute,size))
         const material=new T.MeshBasicMaterial({side:T.DoubleSide,...params})
-        if(night&&params.map===texture)material.onBeforeCompile=roadLights
+        if(params.map===texture)material.onBeforeCompile=night?roadLights:roadShade
         batch.add(new T.Mesh(geo,material))
       }
       build(pos,colors,3,'color',{vertexColors:true})
       build(surface,uv,2,'uv',{map:texture})
-      if(!city){
+      if(glows.length){
+        const geo=new T.BufferGeometry()
+        geo.setAttribute('position',new T.Float32BufferAttribute(glows,3))
+        geo.setAttribute('color',new T.Float32BufferAttribute(glowColors,3))
+        batch.add(new T.Points(geo,new T.PointsMaterial({vertexColors:true,map:fleet.bloom,
+          size:7.8,blending:T.AdditiveBlending,depthWrite:false,transparent:true,opacity:.84})))
+      }
+      if(city)build(blocks,windows,2,'uv',{map:facade})
+      else{
         build(terrain,terrainUV,2,'uv',{map:grass,color:night?0x8395bb:0xffffff})
         build(pines,pineUV,2,'uv',{map:trees,alphaTest:.42,color:night?0xaabddd:0xffffff})
       }
     }
   }
   const effects=tyreEffects(world,point)
+  const sparks=contactSparks(world,point)
+  const reduced=window.matchMedia('(prefers-reduced-motion: reduce)')
+  const touch=window.matchMedia('(any-pointer: coarse)')
   let w=0,h=0,resolution=1,slowSeconds=0,lastDraw=0
   function fitView(driving){
     const now=performance.now(),dt=(now-lastDraw)/1000
@@ -384,12 +492,13 @@ function createScene(host) {
     if(!driving||w!==host.clientWidth||h!==host.clientHeight){
       scale=1
       slowSeconds=0
-    }else if(dt<.25){
+    }else if(dt<.9){
       // After sustained slow frames, reduce only the 3D buffer. The HUD and
       // buttons stay at native resolution. Restore full detail in the menu.
       slowSeconds=Math.max(0,slowSeconds+(dt>.041?dt:-2*dt))
       if(slowSeconds>1.3){
-        scale=Math.max(.70,scale*.82)
+        const floor=dt>.09&&w*h>600000 ? .56 : .70
+        scale=Math.min(scale,Math.max(floor,scale*.82))
         slowSeconds=0
       }
     }
@@ -401,24 +510,34 @@ function createScene(host) {
     renderer.setSize(w,h,false)
     camera.aspect=w/h
   }
-  function render(trackId,id,r,record,angle=0) {
+  function render(trackId,id,r,record,view,format) {
     if(track?.id!==trackId)course(Drift.tracks[trackId])
     if(carId!==id){
+      car?.remove(...headlamps)
       dispose(car);carId=id;car=makeCar(id);world.add(car)
+      car.add(...headlamps)
     }
     fitView(!!r)
-    const mobile=w/h<1, s=r?r.s:10
-    function place(model,d,x,yaw=0) {
+    const mobile=w<=h, s=r?r.s:10, rear=!!r&&view===3
+    viewDirection.value=rear?-1:1
+    for(const light of headlamps)light.visible=rear
+    headlampGlow.opacity=track.id>=3 ? .63 : .22
+    function place(model,d,x,yaw=0,dir=1) {
       const p=point(d,x)
       model.position.set(p.x,p.y+.035,p.z)
       const pitch=Math.atan((Drift.height(track,d+1)-Drift.height(track,d-1))/2)
-      model.rotation.set(pitch,-p.a+yaw,0,'YXZ')
+      model.rotation.set(pitch*dir,-p.a+yaw+(dir<0?Math.PI:0),0,'YXZ')
     }
-    const yaw=r?Math.atan2(r.lateral,Math.max(9,r.v))*.65+r.slide*.59:-angle
+    const yaw=r?Math.atan2(r.lateral,Math.max(9,r.v))*.65+r.slide*.59:0
+    const a=Drift.heading(track,s),light=sun.position
+    sunlight.value.set(-(light.x*Math.cos(a)+light.z*Math.sin(a))/light.y,
+      (light.z*Math.cos(a)-light.x*Math.sin(a))/light.y,Math.sin(yaw),Math.cos(yaw))
     lights.value.set(r?.x||0,s,Math.tan(yaw),r?.braking||r?.kick?1:0)
     place(car,s,r?r.x:0,-yaw)
     car.animate(r)
+    fleet.render(r,place,track,w>=980&&resolution>.78,format==='street',rear)
     effects(r,yaw)
+    sparks(reduced.matches?null:r)
     if(record&&r&&ghostId!==record.car){
       dispose(ghost)
       ghostId=record.car
@@ -427,7 +546,7 @@ function createScene(host) {
     }
     if(ghost){
       ghost.visible=false
-      if(record&&r) {
+      if(record&&r&&!rear) {
         const k=Math.floor(r.frame/6),u=r.frame/6-k
         const trace=record.ghost
         if(2*k<trace.length) {
@@ -437,24 +556,48 @@ function createScene(host) {
         }
       }
     }
-    for(const b of road.children)b.visible=b.userData.s<s+400&&b.userData.s>s-120
+    for(const b of road.children){
+      const d=b.userData.s-s
+      b.visible=rear?d<22&&d>-500:d<400&&d>-120
+    }
     let eye,aim
     if(r){
-      eye=point(s-7.6,r.x*.87-.56*r.slide,3.12-.012*r.accel)
-      aim=point(s+14,r.x*.7+1.3*r.slide,.3)
-      camera.fov=(mobile?74:57)+r.v*.13
-      if(r.cooldown>.78)eye.y+=.08*Math.sin(r.frame*2)
+      const grid=r.traffic?1-Drift.clamp(s/75,0,1):0
+      const pull=grid*(mobile?5.2:h<=560||w<=820||touch.matches?3.65:1.25)
+      eye=point(s-7.65-pull,r.x*.89-.56*r.slide,3.02+.28*pull-.012*r.accel)
+      aim=point(s+14,r.x*.7+1.3*r.slide,.45)
+      camera.fov=(mobile?74+grid*6:56)+r.v*.16
+      if(view===1){
+        eye=point(s-5.9,r.x*.92-.26*r.slide,1.78)
+        aim=point(s+16,r.x+1.7*r.slide,1.05)
+        camera.fov=(mobile?82:65)+r.v*.18
+      }else if(view===2){
+        eye=point(s+.91*Math.cos(yaw),r.x+.91*Math.sin(yaw)-.22,1.15+.002*r.accel)
+        aim=point(s+22,r.x+15*yaw,.48)
+        camera.fov=(mobile?88:72)+r.v*.15
+      }else if(rear){
+        eye=point(s+8.2+pull,r.x*.91+.47*r.slide,2.15+.25*pull)
+        aim=point(s-14,r.x*.64,.81)
+        camera.fov=(mobile?77+grid*5:57)+r.v*.13
+      }
+      if(!reduced.matches&&r.cooldown>.71){
+        const shock=(r.cooldown-.71)/.24
+        eye.y+=.11*shock*Math.sin(r.frame*1.8)
+        eye.x-=.15*shock*r.impactSide
+      }
     }else{
       eye=point(s-(mobile?5.1:7.25),mobile?-4.25:-6.15,1.57)
-      aim=point(s,mobile?0:-1.49,mobile?1.14:.87)
-      camera.fov=mobile?Math.min(93,45/camera.aspect):Math.max(31,49/camera.aspect)
+      const height=Drift.clamp(.25+(h-568)*.0035,.25,1.14)
+      aim=point(s,mobile?0:-1.82,mobile?height:.87)
+      camera.fov=mobile?Math.min(93,45/camera.aspect):Math.max(31,54/camera.aspect)
     }
     camera.updateProjectionMatrix()
     camera.position.set(eye.x,eye.y,eye.z)
     camera.lookAt(aim.x,aim.y,aim.z)
     const horizon=.5+(aim.y-eye.y)/(2*Math.hypot(eye.x-aim.x,eye.z-aim.z)*Math.tan(camera.fov*Math.PI/360))
-    const offset=Drift.clamp(horizon-.46,-.19,.165)
-    sky.style.transform='translate3d('+(-50-(r?eye.a*14:0))+'%,'+offset*h+'px,0)'
+    const offset=Drift.clamp(horizon,.24,.62)
+    const pan=Drift.clamp((r?eye.a*16:0)+(rear?-19:mobile&&trackId===0?7.5:0),-21,21)
+    sky.style.transform='translate3d('+(-50-pan)+'%,calc('+offset*h+'px - 46.1%),0)'
     renderer.render(world,camera)
   }
   return {render}
