@@ -4,8 +4,8 @@
 const RoadTraffic=(()=>{
   const clamp=(v,min,max)=>Math.max(min,Math.min(max,v))
   const rivals=[
-    {name:'Iris',model:'gt',paint:0xff5a1f,side:1,power:8.25,cruise:48,corner:12.8},
-    {name:'Axel',model:'sport',paint:0x3868ea,side:-1,power:6.65,cruise:45,corner:10.2}
+    {name:'Iris',model:'gt',paint:0xff5a1f,side:1,power:8.25,cruise:46.5,corner:10.7},
+    {name:'Axel',model:'sport',paint:0x3868ea,side:-1,power:6.65,cruise:44,corner:9.5}
   ]
   const models=['estate','saloon','van','hatch','saloon','estate']
   const paints=[0xabc2d1,0x631426,0x144953,0xe8e4d8,0x56668a,0x363f45,0xdcb37c,0x812b16]
@@ -16,7 +16,7 @@ const RoadTraffic=(()=>{
   }
   function vehicle(id,s,x,v,dir,model,paint){
     return {id,s,x,v,dir,model,paint,half:size[model],cruise:v,lateral:0,ax:0,braking:false,
-      target:x,signal:0,contact:false,passed:false,finish:0}
+      target:x,signal:0,passing:null,moveAt:0,contact:false,passed:false,finish:0}
   }
   function spawn(state,s,dir){
     const model=models[choose(state,models.length)]
@@ -29,13 +29,30 @@ const RoadTraffic=(()=>{
     const state={cars:[],next:2,seed:9741+track.id*107,place:1,passes:0,contacts:0}
     for(const [i,driver] of rivals.entries()){
       const car=vehicle(i,0,3.25*driver.side,0,1,driver.model,driver.paint)
-      car.cruise=driver.cruise+track.id*2.6
+      car.cruise=driver.cruise+track.id*1.3
       state.cars.push(car)
     }
     // The same grid and traffic schedule on every attempt at a route.
-    for(let s=58;s<track.length;s+=105+choose(state,100)-(track.id===4?35:0))spawn(state,s,1)
+    for(let s=58;s<track.length;){
+      spawn(state,s,1)
+      s+=track.id===0?105+choose(state,100):62+choose(state,145)-(track.id===4?12:0)
+    }
     for(let s=216;s<track.length+360;s+=150+choose(state,135)-(track.id===4?52:0))spawn(state,s,-1)
     return state
+  }
+
+  // Which side of the player has a vehicle just outside the mirror? A fast
+  // car coming up from behind needs more advance notice than a slower car.
+  function blindSpots(r){
+    if(!r.traffic)return 0
+    let sides=0
+    for(const c of r.traffic.cars){
+      const dx=c.x-r.x,ds=c.s-r.s
+      if(c.dir<0||Math.abs(dx)<1.1||Math.abs(dx)>4.5)continue
+      const behind=5+c.half+clamp(.72*(c.v-r.v),0,13)
+      if(ds>=-behind&&ds<c.half+1.6)sides|=dx<0?1:2
+    }
+    return sides
   }
 
   // Score possible paths against time to contact. A bias for the current line
@@ -75,7 +92,39 @@ const RoadTraffic=(()=>{
     return clamp(target,-5.15,5.15)
   }
 
-  function drive(c,others,track,heading,dt,frame){
+  // A quicker commuter can use the inner part of the wide right lane to
+  // pass a slower vehicle. Reserve the gap, signal and check it again before
+  // moving. Stay on this side of the centre line and yield to the racers.
+  function pass(c,all,near,track,heading,frame){
+    if(c.passing!==null&&frame>=c.moveAt){
+      const lead=near.find(o=>o.id===c.passing)
+      if(!lead||c.s>lead.s+11)c.passing=null
+      return
+    }
+    if(frame%12||c.model==='van'||c.s>track.length-110)return
+    let lead
+    for(const o of near){
+      if(o.dir===1&&o.s>c.s&&(!lead||o.s<lead.s))lead=o
+    }
+    if(!lead||lead.id<2||lead.passing!==null||lead.cruise>c.cruise-3||lead.s-c.s>38||
+      lead.x<3||c.x<2.9||Math.abs(heading(track,c.s+80)-heading(track,c.s))>.40){
+      c.passing=null
+      return
+    }
+    for(const o of all){
+      if(o===c||o===lead)continue
+      const gap=o.s-c.s
+      const closing=Math.max(0,o.v-c.v)
+      const racer=o.id<2&&gap>-(28+closing*2.75)&&gap<65
+      const occupied=gap> -14&&gap<65&&(o.passing!=null||Math.abs(o.x-.95)<2.45)
+      if(racer||occupied){c.passing=null;return}
+    }
+    if(c.passing!==lead.id){
+      c.passing=lead.id
+      c.moveAt=frame+30
+    }
+  }
+  function drive(c,others,track,heading,dt,frame,cornerPlan){
     const driver=rivals[c.id],dir=c.dir
     const near=[]
     for(const o of others){
@@ -83,14 +132,21 @@ const RoadTraffic=(()=>{
       const gap=(o.s-c.s)*dir
       if(gap> -45&&gap<160)near.push(o)
     }
-    const ahead=c.s+dir*Math.max(12,c.v*.72)
-    const curve=(heading(track,ahead+10)-heading(track,ahead-10))/20
-    const corner=(driver?driver.corner+track.id*.66:3.35)*track.grip
-    let goal=Math.min(c.cruise,Math.sqrt(corner/Math.max(.0001,Math.abs(curve))))
+    // Plan at 10 Hz. Drivers allow for response time and begin braking on
+    // the approach, including when two corners follow in quick succession.
+    if(frame%6===0||c.pace===undefined){
+      const corner=(driver?driver.corner+track.id*.18:3.35)*track.grip
+      const plan=cornerPlan(track,c.s,dir,c.v,corner,(driver?7.8:3.8)*track.grip,.76)
+      c.pace=Math.min(c.cruise,plan.speed)
+      if(driver){
+        const ahead=c.s+Math.max(12,c.v*.72)
+        const curve=(heading(track,ahead+10)-heading(track,ahead-10))/20
+        c.target=racingLine(c,near,curve)
+      }
+    }
+    let goal=c.pace
     let evasive=false
-    if(driver){
-      if(frame%6===0)c.target=racingLine(c,near,curve)
-    }else{
+    if(!driver){
       // Ordinary traffic keeps right, giving an overtaking car extra room.
       let shoulder=0
       for(const o of near){
@@ -101,6 +157,10 @@ const RoadTraffic=(()=>{
         }
       }
       c.target=dir*(3.38+.17*Math.sin(c.s*.021+c.id)+shoulder*1.19)
+      if(dir===1){
+        pass(c,others,near,track,heading,frame)
+        if(c.passing!==null&&frame>=c.moveAt)c.target=.99
+      }
       if(dir===-1){
         const player=others[0],gap=c.s-player.s
         if(gap> -6&&gap<Math.max(35,1.45*(c.v+player.v))&&player.x< -1.1){
@@ -112,7 +172,7 @@ const RoadTraffic=(()=>{
       }
     }
     const change=c.target-c.x
-    c.signal=Math.abs(change)>1.1?Math.sign(change):0
+    c.signal=c.passing!==null&&frame<c.moveAt?-1:Math.abs(change)>1.1?Math.sign(change):0
     const maxSide=driver||evasive?4.5:1.7
     const steering=clamp(change*2,-maxSide,maxSide)
     c.lateral+=clamp(steering-c.lateral,-8*dt,8*dt)
@@ -124,14 +184,18 @@ const RoadTraffic=(()=>{
       if(gap<=0||Math.abs(o.x-c.x)>2.22)continue
       const following=o.dir===dir
       if(!following&&gap>42)continue
-      const safe=following?(driver?6+c.v*.21:7+c.v*.8):6
+      const headway=driver ? .21 : c.passing===o.id ? .35 : .8
+      const safe=following?(driver?6:7)+c.v*headway:6
       const lead=following?o.v:0
       goal=Math.min(goal,Math.max(0,lead+(gap-safe)*(driver?1.05:.8)))
     }
     const power=driver?driver.power*(1-.62*(c.v/c.cruise)**2):2.25
     const a=clamp((goal-c.v)*1.65,driver?-11.2:-7.1,power)
     c.ax+=(a-c.ax)*dt*9
-    c.braking=c.ax<-.95
+    // Give the brake lights a little hysteresis so a driver matching the
+    // speed of traffic doesn't flash them every time the gap changes.
+    if(c.ax<-.95)c.release=frame+14
+    c.braking=c.ax<-.95||c.braking&&(c.ax<-.38||frame<c.release)
     c.v=Math.max(0,c.v+c.ax*dt)
     c.s+=c.v*dir*dt
   }
@@ -192,39 +256,41 @@ const RoadTraffic=(()=>{
     r.drifting=false
   }
 
-  function step(r,track,heading,dt){
+  function step(r,track,heading,dt,cornerPlan,previous){
     const state=r.traffic,cars=state.cars
     const all=[r,...cars]
+    // Record the fraction of a simulation step at which each car crossed.
+    // Clamping the player's distance first would award every close tie to a rival.
+    const crossing=(start,end)=>r.frame+(track.length-start)/(end-start)
     let incoming=r.s
     for(const c of cars){
-      if(c.finish){
-        c.s+=c.v*dt
-        continue
-      }
-      drive(c,all,track,heading,dt,r.frame)
+      if(c.id<2)c.previous=c.s
+      drive(c,all,track,heading,dt,r.frame,cornerPlan)
       if(c.dir<0)incoming=Math.max(incoming,c.s)
     }
     for(let i=0;i<cars.length;i++){
       const c=cars[i]
-      if(c.finish)continue
       for(let j=i+1;j<cars.length;j++){
         const b=cars[j]
-        if(!b.finish&&Math.abs(b.s-c.s)<5.3)contact(c,b,r)
+        if(Math.abs(b.s-c.s)<5.3)contact(c,b,r)
       }
       contact(r,c,r)
-      if(c.id<2&&c.s>=track.length)c.finish=r.frame+1
+      if(c.id<2&&!c.finish&&c.s>=track.length)c.finish=crossing(c.previous,c.s)
       if(c.id>=2&&c.dir===1&&!c.passed&&r.s>c.s+5){
         c.passed=true
         state.passes++
       }
     }
-    state.place=1+Number(cars[0].s>r.s)+Number(cars[1].s>r.s)
-    // Replace only out-of-sight commuters. Never recycle a rival.
+    if(r.s>=track.length)state.finish=crossing(previous,r.s)
+    const ahead=c=>c.finish?(!state.finish||c.finish<state.finish):c.s>r.s
+    state.place=1+Number(ahead(cars[0]))+Number(ahead(cars[1]))
+    // The long rear view draws 315 m. Keep cars until they are outside
+    // both that view and the mirror. Never recycle a rival.
     for(let i=cars.length-1;i>=2;i--){
-      if(cars[i].s<r.s-125||cars[i].s>track.length+710)cars.splice(i,1)
+      if(cars[i].s<r.s-330||cars[i].s>track.length+710)cars.splice(i,1)
     }
     if(incoming-r.s<320)spawn(state,incoming+160+choose(state,122),-1)
   }
-  return {create,step,rivals}
+  return {create,step,rivals,blindSpots}
 })()
 if(typeof module!=='undefined')module.exports=RoadTraffic

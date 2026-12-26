@@ -11,22 +11,72 @@ const Drift = (() => {
     ['Vortex R', 650, 'AWD', 45000, 259, 10.6, 1.2, 0xe7bf36]
   ].map(([name,hp,drive,price,max,power,grip,paint]) => ({name,hp,drive,price,max,power,grip,paint}))
   const tracks = [
-    ['Atlantic Road','Vestlandet',1600,60,0.34,1,'Golden hour'],
-    ['Fjord Valley','Sogn',2000,71,0.44,.96,'Morning mist'],
-    ['Mountain Pass','Romsdal',2400,83,0.59,.94,'Alpine sun'],
-    ['Arctic Night','Troms',2600,97,0.50,.78,'Winter dusk'],
-    ['Midnight Run','Oslo',3000,99,0.65,.92,'City lights']
-  ].map(([name,region,length,limit,bend,grip,light],id)=>({id,name,region,length,limit,bend,grip,light}))
+    ['Atlantic Road','Vestlandet',1600,60,.30,97,47,1,'Golden hour'],
+    ['Fjord Valley','Sogn',2000,71,.35,91,45,.96,'Morning mist'],
+    ['Mountain Pass','Romsdal',2400,83,.41,84,39,.94,'Alpine sun'],
+    ['Arctic Night','Troms',2600,97,.36,92,42,.78,'Winter dusk'],
+    ['Midnight Run','Oslo',3000,99,.45,78,40,.92,'City lights']
+  ].map(([name,region,length,limit,bend,longArc,shortArc,grip,light],id)=>
+    ({id,name,region,length,limit,bend,longArc,shortArc,grip,light}))
   const clamp = (n,a,b) => Math.max(a,Math.min(n,b))
   const hz = 60
   const maxFrames = hz * 240
   function heading(t,s) {
-    const u = Math.max(0,s-30)
-    return t.bend * (Math.sin(u/(71-t.id*6)) + .42*Math.sin(u/(30+t.id)) - .28*Math.sin(u/116))
+    // Ease into the first corner. The tangent and its derivative are both
+    // continuous when the three cars leave the straight.
+    const d=Math.max(0,s-30)
+    const u=d<24?d*d/48:d-12
+    return t.bend*(Math.sin(u/t.longArc)+.34*Math.sin(u/t.shortArc)-.24*Math.sin(u/161))
   }
   function height(t,s) {
     const u = s/(114-t.id*6)
     return (3+t.id*1.8)*(Math.sin(u)+.25*Math.sin(2.7*u))
+  }
+  // Look ahead along the actual route. At each sample v² = lateral grip /
+  // curvature gives the corner speed. Work back along the braking distance
+  // to find how fast the car can be going now. No traffic or player position
+  // feeds into the opposition's cornering limits.
+  const bendMaps=new WeakMap()
+  function cornerPlan(t,s,dir,v,grip,decel,reaction){
+    if(!bendMaps.has(t)){
+      const bends=new Float64Array(Math.ceil(t.length/5)+1)
+      for(let i=0;i<bends.length;i++){
+        const at=5*i
+        bends[i]=(heading(t,at+5)-heading(t,at-5))/10
+      }
+      bendMaps.set(t,bends)
+    }
+    const bends=bendMaps.get(t),start=Math.round(s/5)
+    const range=Math.min(300,Math.max(50,v*reaction+v*v/(2*decel)))
+    let limit=Infinity,apex=start
+    for(let d=0;d<=range;d+=10){
+      const bend=bends[start+dir*d/5]
+      if(!bend)continue
+      const target=grip/Math.abs(bend)
+      const allowed=target+2*decel*Math.max(0,d-v*reaction)
+      if(allowed<limit){
+        limit=allowed
+        apex=start+dir*d/5
+      }
+    }
+    return {speed:Math.sqrt(limit),apex}
+  }
+  function advise(r,t,grip){
+    const ahead=cornerPlan(t,r.s,1,r.v,11.1*grip,7.4*grip,.55)
+    if(r.brakeCue){
+      if(r.v*3.6<=r.cornerSpeed+1||r.s>r.cornerEnd)r.brakeCue=false
+      return
+    }
+    if(r.s<r.cornerEnd||r.v<=ahead.speed+1.15)return
+    // Find the tightest point of this bend. Keep a stable target until it
+    // has been reached instead of flashing a new number every few metres.
+    const bends=bendMaps.get(t)
+    let i=ahead.apex
+    while(Math.abs(bends[i+1])>Math.abs(bends[i]))i++
+    r.cornerSpeed=5*Math.floor(Math.sqrt(11.1*grip/Math.abs(bends[i]))*3.6/5)
+    r.cornerSide=Math.sign(bends[i])
+    r.cornerEnd=i*5+12
+    r.brakeCue=true
   }
   const driftSpeed=25 // km/h
   const ratios=[.26,.409,.57,.726,.88,1.045] // fraction of top speed at the rev limiter
@@ -38,7 +88,8 @@ const Drift = (() => {
       mode,traffic:mode==='street'?traffic.create(tracks[track]):null,
       id:-1,dir:1,half:2.2,impact:'',impactSide:0,
       track,car,frame:0,s:0,x:0,v:0,lateral:0,steer:0,hits:0,peak:0,cooldown:0,ghost:[],
-      gear:1,rpm:900,shift:0,throttle:0,braking:false,accel:0,roll:0,
+      gear:1,rpm:900,shift:0,throttle:0,braking:false,brake:0,accel:0,roll:0,load:0,
+      brakeCue:false,cornerSpeed:0,cornerSide:0,cornerEnd:0,
       drift:0,slide:0,kick:0,pulse:0,drifting:false
     }
   }
@@ -57,20 +108,42 @@ const Drift = (() => {
     const revs=7200*speed/ratios[r.gear-1]+Math.abs(r.slide)*550*r.throttle
     r.rpm+=(clamp(revs,900+1200*r.throttle,7200)-r.rpm)*dt*14
   }
-  // Bits 1/2 steer, 4 throttle, 8 brake, 16 drift. Fixed steps also drive replay.
+  // Keep the five original switches (left, right, gas, brake, drift) in the
+  // low bits. Two optional six-bit fields carry partial steering and pedal
+  // travel. Zero means full travel when a switch is set. Digital runs are
+  // unchanged and the replay server sees exactly what the driver sampled.
+  function analog(mask,steer,gas,brake){
+    const level=n=>Math.round(clamp(n,0,1)*64)
+    const turn=level(Math.abs(steer)),stop=level(brake),go=level(gas)
+    if(!(mask&3)&&turn)mask|=(steer<0?1:2)|((turn&63)<<5)
+    if(stop&&!(mask&8))mask=(mask&~4)|8|((stop&63)<<11)
+    else if(go&&!(mask&12))mask|=4|((go&63)<<11)
+    return mask
+  }
+  const travel=field=>((field&63)||64)/64
+  function validInput(mask){
+    if(!Number.isInteger(mask)||mask<0||mask>0x1ffff)return false
+    const turn=mask&3,pedal=mask&12
+    if(((mask>>5)&63)&&turn!==1&&turn!==2)return false
+    return !(mask>>11)||pedal===4||pedal===8
+  }
   function tick(r,mask) {
     if (r.done) return
     const t=tracks[r.track], car=cars[r.car], dt=1/hz
-    const input=(mask&2?1:0)-(mask&1?1:0)
-    r.steer+=(input-r.steer)*(input ? .13 : .19)
+    const input=((mask&2?1:0)-(mask&1?1:0))*travel(mask>>5)
+    // With digital keys, a brief high-speed tap should adjust the line
+    // without throwing the whole car across a lane.
+    const steerRate=input?clamp(.155-r.v*.0011,.09,.15):.19
+    r.steer+=(input-r.steer)*steerRate
     const edge=Math.abs(r.x)>5.1
     const grip=t.grip*car.grip*(edge ? .76 : 1)
     const grade=height(t,r.s+1)-height(t,r.s)
     const curve=heading(t,r.s+.5)-heading(t,r.s-.5)
     const top=car.max/3.6
     r.braking=!!(mask&8)
-    const gas=!!(mask&4)&&!r.braking
-    r.throttle+=((gas?1:0)-r.throttle)*(gas ? .21 : .48)
+    r.brake=r.braking?travel(mask>>11):0
+    const gas=(mask&4)&&!r.braking?travel(mask>>11):0
+    r.throttle+=(gas-r.throttle)*(gas ? .21 : .48)
     transmission(r,r.v/top,dt)
 
     // A tap initiates oversteer, then rear traction returns progressively.
@@ -78,7 +151,7 @@ const Drift = (() => {
     const handbrake=(!!(mask&16)||r.pulse>0)&&!r.braking&&r.cooldown<=0&&r.v*3.6>=(r.kick?18:driftSpeed)
     if(handbrake&&!r.kick){
       const bend=heading(t,r.s+Math.max(20,r.v))-heading(t,r.s)
-      r.kick=input||Math.sign(Math.abs(r.steer)>.15?r.steer:bend)||Math.sign(-r.x)||1
+      r.kick=Math.sign(input)||Math.sign(Math.abs(r.steer)>.15?r.steer:bend)||Math.sign(-r.x)||1
       r.pulse=Math.round(.16*hz)
     }
     r.pulse=handbrake?Math.max(0,r.pulse-1):0
@@ -89,11 +162,19 @@ const Drift = (() => {
     r.slide+=(slipTarget-r.slide)*dt*(handbrake?11:recovery)
     const slip=Math.abs(r.slide)
 
-    // Drag rises with speed. Brake overrides throttle, lifting gives engine braking.
-    const drive=gas?Math.min(car.power*r.throttle,9.8*grip)*(1-(r.v/top)**2)*(r.shift>0 ? .42 : 1):0
+    // Tyres have a shared budget for cornering and acceleration. Estimate the
+    // lateral demand from v²/r. Excess demand scrubs speed and pushes the car
+    // wide, while leaving the driver in charge of the brakes.
+    const demand=curve*Math.max(0,r.v*r.v-r.lateral*r.lateral)
+    const load=Math.abs(demand)/(10.8*grip)
+    r.load+=(load-r.load)*dt*10
+    const reserve=Math.sqrt(Math.max(0,1-(load*.94)**2))
+    const scrub=Math.min(7,Math.max(0,load-1)*5.8)
+    const drive=gas?Math.min(car.power*r.throttle,9.8*grip*reserve)*(1-(r.v/top)**2)*(r.shift>0 ? .42 : 1):0
     const coast=.9+.00095*r.v*r.v
-    const longitudinal=r.braking?-11.7*grip:gas?drive:-coast
-    const drag=(edge?4:0)+(handbrake?5:0)+slip*2.4+r.steer**2*r.v*.022
+    const braking=11.7*grip*(.67+.33*reserve)
+    const longitudinal=r.braking?-braking*r.brake-coast*(1-r.brake):gas?drive-coast*(1-gas):-coast
+    const drag=scrub+(edge?4:0)+(handbrake?5:0)+slip*2.4+r.steer**2*r.v*.022
     const before=r.v
     r.v=clamp(r.v+(longitudinal-drag-grade*9.81)*dt,0,top*1.025)
     if(!gas&&before===0)r.v=0
@@ -101,14 +182,17 @@ const Drift = (() => {
 
     // Road-relative motion. Limit the rate at which the tyres change direction.
     // A sliding rear axle carries momentum while the nose rotates into the turn.
-    const authority=Math.min(12*grip,r.v*.52)
+    const authority=Math.min((11.7-.052*r.v)*grip,r.v*.42)
     const turn=authority*(r.steer*(1-.45*slip)+.32*r.slide)
-    const outward=curve*r.v*r.v*.36/grip
+    const outward=demand*.39/grip
     const response=(turn-outward-r.lateral)*5.6*grip*(1-.52*slip)
-    const limit=23*grip*(1-.4*slip)
-    r.lateral=clamp(r.lateral+clamp(response,-limit,limit)*dt,-.7*r.v,.7*r.v)
+    // The road turns underneath the car. Clamp total lateral acceleration
+    // in world space before converting back to road-relative motion.
+    const limit=13.2*grip*(1-.3*slip)
+    const lateralForce=clamp(response+demand,-limit,limit)
+    r.lateral=clamp(r.lateral+(lateralForce-demand)*dt,-.7*r.v,.7*r.v)
     r.x+=r.lateral*dt
-    r.roll+=(clamp((turn-r.lateral)*.12,-1,1)-r.roll)*dt*7
+    r.roll+=(lateralForce/limit-r.roll)*dt*7
     r.drifting=slip>.18&&!edge&&r.v>5&&r.cooldown<=0
     if(r.drifting)r.drift+=r.v*dt
     const rail=r.traffic?5.55-.62*slip:6
@@ -129,8 +213,11 @@ const Drift = (() => {
     r.cooldown=Math.max(0,r.cooldown-dt)
     r.peak=Math.max(r.peak,r.v*3.6)
     const forward=Math.sqrt(Math.max(0,r.v*r.v-r.lateral*r.lateral))
-    r.s=Math.min(t.length,r.s+forward*dt*(1-.08*Math.abs(r.slide)))
-    if(r.traffic)traffic.step(r,t,heading,dt)
+    const previous=r.s
+    r.s+=forward*dt*(1-.08*Math.abs(r.slide))
+    if(r.traffic)traffic.step(r,t,heading,dt,cornerPlan,previous)
+    r.s=Math.min(t.length,r.s)
+    if(r.frame%6===0)advise(r,t,t.grip*car.grip)
     r.frame++
     if (!r.traffic&&r.frame%6===0) r.ghost.push(Math.round(r.s*100),Math.round(r.x*100))
     if (r.s>=t.length || r.frame===maxFrames) {
@@ -143,7 +230,7 @@ const Drift = (() => {
     if (!Array.isArray(inputs)||!inputs.length||inputs.length>maxFrames) throw Error('Invalid run')
     const r=race(track,car,mode)
     for (const mask of inputs) {
-      if (!Number.isInteger(mask)||mask<0||mask>31||r.done) throw Error('Invalid input')
+      if (!validInput(mask)||r.done) throw Error('Invalid input')
       tick(r,mask)
     }
     if (!r.done) throw Error('Incomplete run')
@@ -226,6 +313,6 @@ const Drift = (() => {
     }
     return result
   }
-  return {cars,tracks,currency,modes,records,driftSpeed,hz,maxFrames,heading,height,clamp,race,tick,replay,periods,fresh,progress,select,canRace,finish}
+  return {cars,tracks,currency,modes,records,driftSpeed,hz,maxFrames,heading,height,clamp,race,analog,tick,replay,periods,fresh,progress,select,canRace,finish}
 })()
 if (typeof module!=='undefined') module.exports=Drift

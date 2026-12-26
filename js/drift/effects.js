@@ -88,12 +88,20 @@ function tyreEffects(world,point){
 // Build once after a user gesture. Engine pitch follows crank speed, even on shifts.
 function drivingAudio(){
   const ctx=new AudioContext()
+  // Filter the full mix at the windscreen. The exhaust pulse is strongest
+  // at the firing frequency, with a quieter component an octave below it.
+  const cabin=ctx.createBiquadFilter()
+  cabin.type='lowpass'
+  cabin.frequency.value=15000
+  cabin.Q.value=-4
+  cabin.connect(ctx.destination)
   const motor=ctx.createOscillator(),engineLevel=ctx.createGain(),filter=ctx.createBiquadFilter()
-  const harmonics=new Float32Array([0,1,.46,.24,.19,.12,.18,.11,.08,.03,.03])
-  motor.setPeriodicWave(ctx.createPeriodicWave(new Float32Array(harmonics.length),harmonics))
+  const harmonics=new Float32Array([0,.52,1,.28,.51,.16,.31,.11,.23,.06,.16,.08,.13,.05,.09,.04,.07,.03,.04])
+  const wave=ctx.createPeriodicWave(new Float32Array(harmonics.length),harmonics)
+  motor.setPeriodicWave(wave)
   filter.type='lowpass'
   engineLevel.gain.value=0
-  motor.connect(filter).connect(engineLevel).connect(ctx.destination)
+  motor.connect(filter).connect(engineLevel).connect(cabin)
   motor.start()
   const noise=ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate)
   const samples=noise.getChannelData(0)
@@ -106,19 +114,20 @@ function drivingAudio(){
     band.type='bandpass'
     band.Q.value=q
     level.gain.value=0
-    source.connect(band).connect(level).connect(ctx.destination)
+    source.connect(band).connect(level).connect(cabin)
     return {band,level}
   }
   const wind=layer(.65),tyre=layer(11),impact=layer(.54)
+  const induction=layer(1.7),shift=layer(.89),road=layer(1.25)
   impact.band.frequency.value=154
+  shift.band.frequency.value=175
   // Two distinct engines and one passing-air source per side. Reuse the nodes
   // even on long runs instead of creating a new audio graph at every encounter.
-  const wave=ctx.createPeriodicWave(new Float32Array(harmonics.length),harmonics)
   const motors=[0,1].map(()=>{
     const osc=ctx.createOscillator(),pan=ctx.createStereoPanner(),level=ctx.createGain()
     osc.setPeriodicWave(wave)
     level.gain.value=0
-    osc.connect(level).connect(pan).connect(ctx.destination)
+    osc.connect(level).connect(pan).connect(cabin)
     osc.start()
     return {osc,pan,level}
   })
@@ -126,25 +135,36 @@ function drivingAudio(){
     const pan=ctx.createStereoPanner(),rush=layer(1.45)
     pan.pan.value=side*.81
     rush.level.disconnect()
-    rush.level.connect(pan).connect(ctx.destination)
+    rush.level.connect(pan).connect(cabin)
     return rush
   })
   source.start()
   return {
     resume:()=>ctx.resume(),
-    update(r){
+    update(r,inside=false){
       const change=(param,value)=>param.setTargetAtTime(value,ctx.currentTime,.045)
       const gain=(node,value)=>change(node.gain,r?value:0)
+      const exterior=inside ? .56 : 1
       if(r){
         const cylinders=[4,4,5,6,8][r.car]
-        change(motor.frequency,r.rpm*cylinders/120)
-        change(filter.frequency,270+r.throttle*660+r.rpm*.056)
-        change(wind.band.frequency,320+5*r.v)
+        const firing=r.rpm*cylinders/120
+        change(cabin.frequency,inside?1750:15000)
+        change(motor.frequency,firing*.5)
+        change(filter.frequency,(290+r.throttle*755+firing*1.8)*(inside ? .77 : 1))
+        change(induction.band.frequency,145+firing*1.42)
+        change(road.band.frequency,95+3.2*r.v)
+        change(wind.band.frequency,320+6.3*r.v)
         change(tyre.band.frequency,890+6*r.v+125*Math.abs(r.slide))
       }
-      gain(engineLevel,.03+.084*(r?.throttle||0))
-      gain(wind.level,.0011*(r?.v||0))
-      gain(tyre.level,r?.drifting ? .35*Math.abs(r.slide):0)
+      const power=r?r.throttle*(r.shift>0 ? .49 : 1):0
+      const speed=r?.v||0
+      const scrub=r?Drift.clamp((Math.max(r.load,Math.abs(r.roll))-.8)*3,0,1):0
+      gain(engineLevel,.04+.092*power)
+      gain(induction.level,.012+power*.093)
+      gain(shift.level,r ? .21*(r.shift/.16)**3 : 0)
+      gain(road.level,.00077*speed*(inside?1.4:1))
+      gain(wind.level,exterior*.000019*speed**2)
+      gain(tyre.level,exterior*(r?.drifting ? .38*Math.abs(r.slide) : .13*scrub*Math.min(1,speed/22)))
       gain(impact.level,r?.cooldown>.62 ? .48*((r.cooldown-.62)/.33)**3:0)
       const volume=[0,0],pitch=[0,0]
       if(r?.traffic){
@@ -158,15 +178,15 @@ function drivingAudio(){
           if(c.id<2){
             const other=motors[c.id]
             const hz=(c.id===0?73:56)+c.v*2.4+(c.v%12)*5
-            change(other.osc.frequency,hz*doppler)
+            change(other.osc.frequency,.5*hz*doppler)
             change(other.pan.pan,Drift.clamp(dx/Math.max(4,dist),-1,1))
-            gain(other.level,(c.braking ? .016 : .054)/(1+(dist/11)**2))
+            gain(other.level,exterior*(c.braking ? .018 : .063)/(1+(dist/11)**2))
           }
         }
       }else for(const other of motors)gain(other.level,0)
       for(let i=0;i<2;i++){
         change(air[i].band.frequency,235+pitch[i]*528)
-        gain(air[i].level,volume[i]*.32)
+        gain(air[i].level,exterior*volume[i]*.32)
       }
     }
   }

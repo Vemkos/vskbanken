@@ -132,15 +132,18 @@ function createFleet(world){
     }
     const glow=material.clone()
     const flares=[new T.Sprite(glow),new T.Sprite(glow)]
-    model.add(...flares)
+    const indicator=new T.Sprite(material.clone())
+    indicator.material.color.setHex(0xff9414)
+    indicator.scale.set(1.28,.77,1)
+    model.add(...flares,indicator)
     world.add(model)
-    const entry={type:c.model,model,glow,flares}
+    const entry={type:c.model,model,glow,flares,indicator}
     pool.push(entry)
     return entry
   }
   function draw(c,distance,place,night,frame,front){
     const entry=pool.find(e=>!e.model.visible&&e.type===c.model)||allocate(c)
-    const {model,glow,flares}=entry
+    const {model,glow,flares,indicator}=entry
     model.visible=true
     if(model.userData.paint)model.userData.paint.color.setHex(c.paint)
     const yaw=Math.atan2(c.lateral,Math.max(5,c.v))*c.dir
@@ -157,7 +160,10 @@ function createFleet(world){
       const radius=(front?1.85:1.36)*(night?1.38:.85)*(1+Math.max(0,distance)*.014)
       f.scale.set(radius*1.6,radius,1)
     }
-    if(c.id<2)model.userData.indicate(c.signal,frame)
+    const phase=frame+c.id*11
+    if(c.id<2)model.userData.indicate(c.signal,phase)
+    indicator.visible=!!c.signal&&distance<80&&phase%42<20
+    if(indicator.visible)indicator.position.set(c.dir*c.signal*.78,front ? .55 : model.userData.lightHeight||.38,front?-c.half-.14:c.half+.14)
   }
   function render(r,place,track,detail,street,rear){
     for(const entry of pool)entry.model.visible=false

@@ -100,6 +100,13 @@ th{color:var(--sub)}
 #keys{position:absolute;left:4%;bottom:4%;font-size:clamp(10px,1.08vw,13px)}
 #feedback{width:fit-content;max-width:100%;margin:14px auto 0;font-weight:bold;font-size:14px;letter-spacing:.3px;text-align:center;border-radius:20px;color:var(--lime);padding:6px 15px;background:#09141bba}
 #feedback:empty{display:none}
+#hud.advisory #feedback{background:#ffd16a;color:#211706;text-shadow:none;box-shadow:0 2px 10px #14100d4d}
+#hud.advisory #feedback:before{content:"";display:inline-block;vertical-align:-2px;width:15px;height:15px;margin-right:7px;background:currentColor;clip-path:polygon(0 100%,0 54%,6% 32%,28% 17%,55% 17%,55% 0,100% 32%,55% 65%,55% 45%,32% 45%,26% 55%,26% 100%)}
+#feedback.left:before{transform:scaleX(-1)}
+#hud.advisory #touch [data-bit="8"]:not(.on){border-color:#ffd16a;color:#ffd16a;box-shadow:0 0 0 2px #ffd16a}
+#hud.cockpit{background:linear-gradient(#08142482,transparent 26%)}
+#hud.cockpit #speed{visibility:hidden}
+#hud.cockpit #keys{font-size:10px;bottom:2%;opacity:.8}
 #count{display:grid;place-items:center;font-size:100px;font-weight:1000;color:var(--lime);pointer-events:none}
 #touch{display:none}
 #toast{position:fixed;left:50%;bottom:11%;transform:translateX(-50%);background:#152b30;border:1px solid #789096;padding:12px 22px;border-radius:12px;max-width:90%;z-index:8}
@@ -216,6 +223,10 @@ footer{height:40px;justify-content:start}
 @media(max-width:350px){
  .raceTop{gap:7px}.raceTop small{font-size:9px}.raceTop b{font-size:15px}
  .raceActions button{width:35px}
+}
+@media(min-width:561px) and (max-width:1200px){
+ #hud.cockpit #passes{float:left}
+ #hud.cockpit #feedback{transform:translateX(-5vw)}
 }
 @media(max-height:560px) and (orientation:landscape){
  .formats{margin-bottom:6px;padding:2px}

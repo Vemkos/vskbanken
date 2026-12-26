@@ -4,10 +4,25 @@ function createScene(host) {
   const world=new T.Scene(),camera=new T.PerspectiveCamera(55,1,.08,540)
   const renderer=new T.WebGLRenderer({alpha:true,antialias:true,powerPreference:'high-performance'})
   renderer.setClearColor(0,0)
+  let cockpit,inside=false
+  function drawView(){
+    renderer.render(world,camera)
+    if(inside)cockpit.draw(renderer)
+  }
   const sky=document.createElement('canvas')
   sky.width=2550;sky.height=1180
   host.append(sky,renderer.domElement)
   const ctx=sky.getContext('2d')
+  // Use a separate crop in the mirror. The metallic reflection map below
+  // contains artificial light strips which should never appear in the sky.
+  const rearClouds=document.createElement('canvas')
+  rearClouds.width=648;rearClouds.height=168
+  const rearSky=new T.CanvasTexture(rearClouds)
+  rearSky.colorSpace=T.SRGBColorSpace
+  function updateRearSky(){
+    rearClouds.getContext('2d').drawImage(sky,0,346,1680,435,0,0,648,168)
+    rearSky.needsUpdate=true
+  }
   const sun=new T.DirectionalLight(0xffe5bd,2.7)
   sun.position.set(8,7,-8)
   const ambient=new T.HemisphereLight(0xeaf4ff,0xa3a2af,2.25)
@@ -38,6 +53,7 @@ function createScene(host) {
     fallback.addColorStop(.46,'#'+haze.toString(16))
     fallback.addColorStop(1,night?'#0a182b':'#19476b')
     ctx.fillStyle=fallback;ctx.fillRect(0,0,2550,1180)
+    updateRearSky()
     function apply(img){
       if(track.id!==id)return
       const height=img.naturalHeight/rows
@@ -47,6 +63,7 @@ function createScene(host) {
       if(y>0)ctx.drawImage(img,0,start,img.naturalWidth,1,0,0,2550,y+1)
       // Continue the last band of water below the camera on steep descents.
       ctx.drawImage(img,0,start+height-38,img.naturalWidth,34,0,y+849,2550,332-y)
+      updateRearSky()
       const env=document.createElement('canvas')
       env.width=768;env.height=384
       const c=env.getContext('2d')
@@ -77,7 +94,7 @@ function createScene(host) {
     else img.onload=()=>{
       if(track.id!==id)return
       apply(img)
-      if(w&&h&&car)renderer.render(world,camera)
+      if(w&&h&&car)drawView()
     }
   }
   let car,ghost,ghostId,road,track,carId
@@ -291,7 +308,7 @@ function createScene(host) {
     let facade
     if(city){
       facade=new T.TextureLoader().load('js/drift/facades.webp',()=>{
-        if(track===t)renderer.render(world,camera)
+        if(track===t)drawView()
       })
       facade.colorSpace=T.SRGBColorSpace
       facade.anisotropy=4
@@ -354,7 +371,7 @@ function createScene(host) {
         // Reflective chevrons on the outside of tighter bends.
         if(s>42&&s<t.length&&s%18===0){
           const curve=Drift.heading(t,s+10)-Drift.heading(t,s-10)
-          if(Math.abs(curve)>.14){
+          if(Math.abs(curve)>.105){
             const dir=Math.sign(curve)
             const sign=(x,y)=>point(s,dir*(x-7.48),y)
             quad(sign(-.06,0),sign(.06,0),sign(.06,1.36),sign(-.06,1.36),0x777f81)
@@ -518,7 +535,9 @@ function createScene(host) {
       car.add(...headlamps)
     }
     fitView(!!r)
-    const mobile=w<=h, s=r?r.s:10, rear=!!r&&view===3
+    const mobile=w<=h, s=r?r.s:10, rear=!!r&&view===CameraView.rear
+    inside=!!r&&view===CameraView.cockpit
+    car.visible=!inside
     viewDirection.value=rear?-1:1
     for(const light of headlamps)light.visible=rear
     headlampGlow.opacity=track.id>=3 ? .63 : .22
@@ -535,9 +554,34 @@ function createScene(host) {
     lights.value.set(r?.x||0,s,Math.tan(yaw),r?.braking||r?.kick?1:0)
     place(car,s,r?r.x:0,-yaw)
     car.animate(r)
-    fleet.render(r,place,track,w>=980&&resolution>.78,format==='street',rear)
     effects(r,yaw)
     sparks(reduced.matches?null:r)
+    if(inside){
+      cockpit??=createCockpit()
+      if(cockpit.update(r,track,w/h,world.environment,reduced.matches)){
+        const {glass,rearCamera}=cockpit
+        const from=point(s-1.8,r.x,1.29),back=point(s-24,r.x*.74,.70)
+        rearCamera.position.set(from.x,from.y,from.z)
+        rearCamera.lookAt(back.x,back.y,back.z)
+        for(const b of road.children){
+          const d=b.userData.s-s
+          b.visible=d<10&&d>-320
+        }
+        if(ghost)ghost.visible=false
+        viewDirection.value=-1
+        fleet.render(r,place,track,false,format==='street',true)
+        world.background=rearSky
+        try{
+          renderer.setRenderTarget(glass)
+          renderer.render(world,rearCamera)
+        }finally{
+          renderer.setRenderTarget(null)
+          world.background=null
+          viewDirection.value=1
+        }
+      }
+    }
+    fleet.render(r,place,track,w>=980&&resolution>.78,format==='street',rear)
     if(record&&r&&ghostId!==record.car){
       dispose(ghost)
       ghostId=record.car
@@ -567,14 +611,18 @@ function createScene(host) {
       eye=point(s-7.65-pull,r.x*.89-.56*r.slide,3.02+.28*pull-.012*r.accel)
       aim=point(s+14,r.x*.7+1.3*r.slide,.45)
       camera.fov=(mobile?74+grid*6:56)+r.v*.16
-      if(view===1){
+      if(view===CameraView.low){
         eye=point(s-5.9,r.x*.92-.26*r.slide,1.78)
         aim=point(s+16,r.x+1.7*r.slide,1.05)
         camera.fov=(mobile?82:65)+r.v*.18
-      }else if(view===2){
+      }else if(view===CameraView.hood){
         eye=point(s+.91*Math.cos(yaw),r.x+.91*Math.sin(yaw)-.22,1.15+.002*r.accel)
         aim=point(s+22,r.x+15*yaw,.48)
         camera.fov=(mobile?88:72)+r.v*.15
+      }else if(inside){
+        eye=point(s-.12,r.x-.34,1.17+.002*r.accel)
+        aim=point(s+21,r.x-.34+10*yaw,.8)
+        camera.fov=(mobile?80:62)+r.v*.10
       }else if(rear){
         eye=point(s+8.2+pull,r.x*.91+.47*r.slide,2.15+.25*pull)
         aim=point(s-14,r.x*.64,.81)
@@ -598,7 +646,7 @@ function createScene(host) {
     const offset=Drift.clamp(horizon,.24,.62)
     const pan=Drift.clamp((r?eye.a*16:0)+(rear?-19:mobile&&trackId===0?7.5:0),-21,21)
     sky.style.transform='translate3d('+(-50-pan)+'%,calc('+offset*h+'px - 46.1%),0)'
-    renderer.render(world,camera)
+    drawView()
   }
   return {render}
 }

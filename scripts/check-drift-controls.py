@@ -42,13 +42,16 @@ def check_desktop(page):
     page.keyboard.down("ArrowDown")
     page.wait_for_function("document.querySelector('#feedback').textContent === 'Braking'")
     page.keyboard.up("ArrowDown")
-    for view in ("Low chase", "Hood", "Chase"):
+    for view in ("Low chase", "Hood", "Cockpit", "Chase"):
         page.keyboard.press("c")
         assert page.get_attribute("#camera", "title").startswith(view)
+        assert page.is_hidden("#speed") == (view == "Cockpit")
         page.keyboard.down("v")
         assert page.get_attribute("#camera", "title") == "Rear view"
+        assert page.is_visible("#speed")
         page.keyboard.up("v")
         assert page.get_attribute("#camera", "title").startswith(view)
+        assert page.is_hidden("#speed") == (view == "Cockpit")
     page.keyboard.down("v")
     page.keyboard.press("p")
     page.wait_for_selector("[data-do=resume]")
@@ -71,6 +74,76 @@ def check_desktop(page):
     assert page.is_visible("#lobby") and not errors, errors
 
 
+def check_gamepad(page):
+    """Exercise the normal input loop with a virtual standard gamepad."""
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+    page.set_default_timeout(20000)
+    page.add_init_script("""(() => {
+      window.pad = {mapping:'standard',index:0,connected:true,axes:[.05,0],
+        buttons:Array.from({length:16},()=>({pressed:false,value:0}))}
+      Object.defineProperty(navigator,'getGamepads',{value:()=>pad.connected?[pad]:[null]})
+    })()""")
+    page.goto(f"http://127.0.0.1:{server.server_port}/games.html")
+    page.wait_for_function("document.querySelector('#keys').textContent.includes('RT Gas')")
+
+    def button(index, value):
+        page.evaluate("""([index,value]) => new Promise(resolve => {
+            pad.buttons[index]={pressed:value>.5,value}
+            requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))
+        })""", [index, value])
+
+    def tap(index):
+        button(index, 1)
+        button(index, 0)
+
+    tap(15)
+    assert page.inner_text("#routeName") == "Fjord Valley"
+    tap(14)
+    assert page.inner_text("#routeName") == "Atlantic Road"
+    page.evaluate("""() => {
+      const tick=Drift.tick
+      Drift.tick=(r,input)=>{tick(r,input);window.lastRun=r}
+    }""")
+    tap(9)
+    page.wait_for_function("document.querySelector('#feedback').textContent.includes('Hold RT')")
+    tap(3)
+    assert page.get_attribute("#camera", "title").startswith("Low chase")
+    button(5, 1)
+    page.keyboard.down("v")
+    button(5, 0)
+    assert page.get_attribute("#camera", "title") == "Rear view"
+    page.keyboard.up("v")
+    assert page.get_attribute("#camera", "title").startswith("Low chase")
+    button(7, .55)
+    page.wait_for_function("window.lastRun?.throttle > .48")
+    assert page.evaluate("lastRun.steer === 0 && lastRun.throttle < .56")
+    page.evaluate("pad.axes[0]=-.45")
+    page.wait_for_function("lastRun.steer < -.10")
+    assert page.evaluate("lastRun.steer > -.4")
+    page.evaluate("pad.axes[0]=0")
+    button(7, 1)
+    page.wait_for_function("lastRun.v*3.6 > 45")
+    button(0, 1)
+    page.wait_for_function("lastRun.drift > 0")
+    button(0, 0)
+    button(6, .53)
+    page.wait_for_function("lastRun.brake > .42 && lastRun.brake < .6")
+    button(6, 0)
+    tap(9)
+    assert page.is_visible("[data-do=resume]")
+    tap(9)
+    assert page.is_hidden("dialog")
+    page.wait_for_function("lastRun.throttle > .9")
+    page.evaluate("pad.connected=false")
+    page.wait_for_selector("[data-do=resume]")
+    assert "RT Gas" not in page.text_content("#keys")
+    page.keyboard.press("p")
+    page.wait_for_function("lastRun.throttle < .1")
+    assert not errors, errors
+
+
 def check_touch(page):
     session = page.context.new_cdp_session(page)
     page.set_default_timeout(15000)
@@ -81,8 +154,10 @@ def check_touch(page):
     page.wait_for_function("document.querySelector('#feedback').innerText.includes('Hold Gas')")
     assert page.inner_text("#clock") == "0:00.000"
     assert page.is_visible("#position")
-    page.locator("#camera").tap()
-    assert page.get_attribute("#camera", "title").startswith("Low chase")
+    for view in ("Low chase", "Hood", "Cockpit"):
+        page.locator("#camera").tap()
+        assert page.get_attribute("#camera", "title").startswith(view)
+    assert page.is_hidden("#speed")
     buttons = {}
     for bit in (1, 2, 4, 8, 16):
         button = page.locator(f'#touch [data-bit="{bit}"]')
@@ -108,7 +183,8 @@ def check_touch(page):
         page.wait_for_selector('#camera[aria-pressed="true"]')
         touch(release)
         page.wait_for_selector('#camera[aria-pressed="false"]')
-        assert page.get_attribute("#camera", "title").startswith("Low chase")
+        assert page.get_attribute("#camera", "title").startswith("Cockpit")
+        assert page.is_hidden("#speed")
 
     # Leave a steering button pressed past the typical text-selection threshold.
     touch("Start", (1, 1))
@@ -167,6 +243,10 @@ if __name__ == "__main__":
             check_desktop(tab)
             tab.close()
             print("Passed desktop controls, sound, race modes and cameras at 1440 × 900")
+            tab = browser.new_page(viewport={"width": 1024, "height": 600})
+            check_gamepad(tab)
+            tab.close()
+            print("Passed virtual controller checks including loss of connection")
             for width, height in [(390, 844), (844, 390)]:
                 tab = browser.new_page(viewport={"width": width, "height": height},
                                        is_mobile=True, has_touch=True)

@@ -1,6 +1,7 @@
 const test=require('node:test')
 const assert=require('node:assert/strict')
 const D=require('../js/drift/engine')
+const {blindSpots}=require('../js/drift/traffic')
 const {makeServer}=require('../scripts/drift-server')
 const sunday=Date.UTC(2026,4,31,23,59,59)
 
@@ -24,6 +25,47 @@ test('manual throttle, coasting, braking and downshifts',()=>{
   assert.equal(brake.gear,1)
   hold(brake,0,60)
   assert.equal(brake.v,0)
+})
+
+test('analogue steering, gas and brake keep full-travel keyboard parity',()=>{
+  assert.equal(D.analog(0,-1,1,0),5)
+  assert.equal(D.analog(0,1,0,1),10)
+  assert.equal(D.analog(1,1,0,0),1)
+  assert.equal(D.analog(4,0,1,1),8)
+  assert.equal(D.analog(8,0,1,0),8)
+  const partial=D.race(0,0),full=D.race(0,0)
+  hold(partial,D.analog(0,.25,.5,0),90)
+  hold(full,4,90)
+  assert.ok(partial.v>0&&partial.v<full.v)
+  assert.ok(Math.abs(partial.steer-.25)<.001)
+  assert.ok(Math.abs(partial.throttle-.5)<.001)
+  const light=structuredClone(full),coast=structuredClone(full)
+  hold(coast,0,16)
+  hold(light,D.analog(4,0,0,.25),16)
+  hold(full,8,16)
+  assert.ok(light.braking&&light.brake===.25)
+  assert.ok(full.v<light.v&&light.v<coast.v)
+  for(const invalid of [-1,1.1,32,35,2048,2060,0x20004]){
+    assert.throws(()=>D.replay(0,0,[invalid]),/Invalid input/)
+  }
+})
+
+function analogRun(){
+  const r=D.race(0,0,'street'),inputs=[]
+  while(!r.done){
+    const steering=D.clamp(-.42*(r.x+.31*r.lateral),-1,1)
+    const input=D.analog(0,steering,.91,r.brakeCue ? .75 : 0)
+    D.tick(r,input)
+    inputs.push(input)
+  }
+  return {r,inputs}
+}
+
+test('partial stick and trigger travel reproduce the full race and traffic',()=>{
+  const {r,inputs}=analogRun()
+  assert.ok(r.won)
+  assert.ok(inputs.some(input=>input>100000))
+  assert.deepEqual(D.replay(0,0,inputs,'street'),r)
 })
 
 test('one drift tap breaks traction at speed and steering sets the direction',()=>{
@@ -74,9 +116,8 @@ function drive(track,interval=6,mode='solo',car=0) {
   return {r,inputs}
 }
 
-test('street grid, overtakes, braking and car contacts replay on all five routes',()=>{
+test('street grid and overtakes replay on all five routes',()=>{
   const p=D.fresh()
-  let contactCount=0
   for(const t of D.tracks){
     const cars=D.race(t.id,0,'street').traffic.cars
     assert.deepEqual(cars.slice(0,2).map(c=>c.s),[0,0])
@@ -87,16 +128,117 @@ test('street grid, overtakes, braking and car contacts replay on all five routes
     assert.ok(r.traffic.place>=1&&r.traffic.place<=3)
     assert.ok(r.hits>=r.traffic.contacts)
     assert.equal(r.ms,Math.round(1000*r.frame/D.hz)+r.hits*2000)
-    contactCount+=r.traffic.contacts
     assert.deepEqual(D.replay(t.id,0,inputs,'street'),r)
     assert.equal(D.finish(p,r,sunday).record,true)
     assert.equal(p.streetBest[t.id].ms,r.ms)
     assert.equal(p.best[t.id],undefined)
   }
-  assert.ok(contactCount>0)
   assert.ok(p.passes>0)
   assert.equal(p.unlocked,4)
   assert.throws(()=>D.race(0,0,'bogus'))
+})
+
+test('brake cues use the road ahead, improve the line and never apply the pedal',()=>{
+  for(const t of D.tracks){
+    const r=D.race(t.id,0,'street'),inputs=[]
+    let cues=0,m=4
+    while(!r.done){
+      if(r.frame%6===0){
+        const x=r.x+.31*r.lateral
+        m=(r.brakeCue?8:4)|(x>.3?1:x<-.3?2:0)
+      }
+      const old=r.brakeCue
+      D.tick(r,m)
+      inputs.push(m)
+      if(!old&&r.brakeCue){
+        cues++
+        assert.ok(r.cornerSpeed>0&&r.cornerSpeed<r.v*3.6&&r.cornerEnd>r.s)
+        assert.ok([-1,1].includes(r.cornerSide))
+        assert.equal(r.braking,false)
+      }
+    }
+    assert.ok(cues>0&&r.won,t.name)
+    assert.deepEqual(D.replay(t.id,0,inputs,'street'),r)
+    if(t.id===4)assert.ok(r.hits<drive(t.id,6,'street').r.hits)
+  }
+})
+
+test('the player and rivals can win on different fractions of the same tick',()=>{
+  for(const first of [true,false]){
+    const r=D.race(0,0,'street')
+    const rival=r.traffic.cars[0],finish=D.tracks[0].length
+    r.s=finish-(first ? .06 : .42)
+    rival.s=finish-.24
+    r.v=rival.v=35
+    D.tick(r,4)
+    assert.ok(r.done&&rival.finish>0&&rival.finish<1)
+    assert.equal(r.traffic.place,first?1:2)
+    assert.equal(r.s,finish)
+  }
+})
+
+test('commuters signal before passing and yield when a racer is closing',()=>{
+  for(const blocked of [true,false]){
+    const r=D.race(0,0,'street')
+    const [a,b,passer,lead]=r.traffic.cars
+    Object.assign(passer,{s:200,x:3.4,v:24,cruise:24,model:'estate'})
+    Object.assign(lead,{s:226,x:3.4,v:15,cruise:15})
+    r.traffic.cars=[a,b,passer,lead]
+    r.s=blocked?158:0
+    r.v=blocked?36:0
+    D.tick(r,0)
+    assert.equal(passer.signal,blocked?0:-1)
+    assert.ok(passer.x>3)
+    if(blocked){
+      assert.equal(passer.passing,null)
+    }else{
+      hold(r,0,95)
+      assert.ok(passer.x<2.1&&passer.passing===lead.id)
+      hold(r,0,9*D.hz)
+      assert.ok(passer.s>lead.s+11&&passer.x>2.9)
+    }
+  }
+})
+
+test('blind spot lamps distinguish passing traffic, closing speed and side',()=>{
+  assert.equal(blindSpots(D.race(1,0,'solo')),0)
+  const r=D.race(0,0,'street')
+  const [right,left]=r.traffic.cars
+  assert.equal(blindSpots(r),3)
+  right.s=5
+  assert.equal(blindSpots(r),1)
+  left.s=-14
+  assert.equal(blindSpots(r),0)
+  left.v=20
+  assert.equal(blindSpots(r),1)
+  left.dir=-1
+  right.s=-5
+  assert.equal(blindSpots(r),2)
+  right.x=r.x
+  assert.equal(blindSpots(r),0)
+})
+
+test('overtaken cars remain in range until they leave the rear camera',()=>{
+  const r=D.race(1,0,'street'),car=r.traffic.cars[2]
+  r.s=car.s+200
+  D.tick(r,0)
+  assert.ok(r.traffic.cars.includes(car))
+  r.s=car.s+350
+  D.tick(r,0)
+  assert.ok(!r.traffic.cars.includes(car))
+})
+
+test('a finished rival still brakes for traffic beyond the line',()=>{
+  const r=D.race(0,0,'street'),[a,b,lead]=r.traffic.cars
+  const finish=D.tracks[0].length
+  Object.assign(a,{s:finish+3,v:37,x:3.4,finish:1})
+  Object.assign(lead,{s:finish+35,v:16,x:3.4,cruise:16})
+  r.traffic.cars=[a,b,lead]
+  for(let i=0;i<140;i++){
+    D.tick(r,8)
+    assert.ok(Math.abs(a.s-lead.s)>=a.half+lead.half-.01||Math.abs(a.x-lead.x)>1.95)
+    assert.equal(a.finish,1)
+  }
 })
 
 test('one sustained bumper contact costs two seconds and the following car slows',()=>{
@@ -276,8 +418,9 @@ test('server ranks verified runs, keeps accounts separate and rejects reused tic
   const name='Slow'
   await request('start',{name,track:0,car:0,mode:'unknown'},400)
   const {ticket}=await request('start',{name,track:0,car:0,mode:'street'})
-  const {r,inputs}=drive(0,6,'street')
+  const {r,inputs}=analogRun()
   now+=60000
+  await request('finish',{name,ticket,inputs:[0x20000]},400)
   const stored=await request('finish',{name,ticket,inputs,mode:'solo'})
   assert.equal(stored.p.streetBest[0].ms,r.ms)
   assert.equal(stored.p.best[0].ms,slow.p.best[0].ms)

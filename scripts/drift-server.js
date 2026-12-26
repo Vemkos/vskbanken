@@ -23,7 +23,7 @@ function makeServer(filename, clock=Date.now, origin='') {
   const runs=new Map(), attempts=new Map()
   const assets=['games.html',...[
     'style.css','engine.js','traffic.js','controls.js','effects.js','app.js','car.js',
-    'vehicles.js','scene.js','vendor/three-0.160.1.min.js','atlantic.webp',
+    'vehicles.js','cockpit.js','scene.js','vendor/three-0.160.1.min.js','atlantic.webp',
     'day.webp','night.webp','facades.webp'
   ].map(file=>'js/drift/'+file)]
   const mime={html:'text/html; charset=utf-8',css:'text/css',js:'text/javascript',webp:'image/webp'}
@@ -66,8 +66,9 @@ function makeServer(filename, clock=Date.now, origin='') {
       const expected=origin||'http://'+req.headers.host
       assert(req.headers.origin===expected,'Invalid origin')
       let raw=''
-      // Two-digit control masks plus a comma for each of the 60 Hz samples.
-      for await(const chunk of req) {raw+=chunk;assert(raw.length<game.maxFrames*3+1024,'Run too large')}
+      // A 17-bit analogue input takes at most six decimal digits plus a comma.
+      const limit=path==='/api/finish'?game.maxFrames*7+1024:4096
+      for await(const chunk of req) {raw+=chunk;assert(raw.length<limit,'Run too large')}
       const data=JSON.parse(raw)
       const cookie=(s,age)=>res.setHeader('Set-Cookie','nd='+s+'; HttpOnly; SameSite=Strict; Path=/api; Max-Age='+age+(expected.startsWith('https:')?'; Secure':''))
       if(path==='/api/logout'){

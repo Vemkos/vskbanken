@@ -72,6 +72,7 @@
   function showScene(){
     if(!scene)return
     const driving=r&&mode!=='menu'
+    $('hud').classList.toggle('cockpit',!!driving&&camera.view===CameraView.cockpit)
     scene.render(route,driving?r.car:p.car,driving?r:null,format==='solo'?p.best[route]:null,camera.view,format)
   }
   function home(){
@@ -190,7 +191,10 @@
   function help(){
     panel('Help','How to drive','<p>Hold Gas, ↑ or W to launch. Lift to coast. Beat the target time to unlock the next stage in either mode.</p><p>In Street race, beat Iris (orange) and Axel (blue) across the line. Watch for oncoming headlights. Impacts cost two seconds on the clock. Time trial has a clear road and a separate leaderboard.</p><table>'+
       [['Gas','↑ or W'],['Steer','← → or A D'],['Brake','↓ or S'],['Drift','Space'],['Camera','C or tap camera'],['Look back','Hold V or hold camera'],['Pause / resume','Esc or P'],['Restart','R']].map(([a,b])=>'<tr><td>'+a+'</td><td>'+b+'</td></tr>').join('')+
-      '</table><p>Use your left thumb to steer. Slide your right thumb from Gas to Drift above '+Drift.driftSpeed+' km/h to kick the rear out. Steer into a bend to choose a direction, then countersteer and return to Gas to straighten up. Brake before tight bends. In Time trial, your best run appears as a ghost when ahead.</p><p>Complete challenges for '+currency.name+'. Your finish time determines which period counts.</p>')
+      '</table><p>Cycle through Chase, Low chase, Hood and Cockpit. The cockpit mirror shows traffic behind you. Amber lights above the vents warn of cars in your blind spots.</p>'+
+      '<p>An amber arrow suggests a speed for the next bend. Brake before turning, then ease back onto the gas.</p>'+
+      '<h3>Gamepad</h3><p>Press a button to connect a standard gamepad. Use the left stick to steer, RT for gas, LT for brake and A to drift. Tap Y to change camera or hold RB to look back. Choose routes with the D-pad. Press Menu to start, pause or resume.</p>'+
+      '<h3>Drifting</h3><p>On a touchscreen, steer with your left thumb. Slide your right thumb from Gas to Drift above '+Drift.driftSpeed+' km/h to kick the rear out. Steer into a bend to choose a direction, then countersteer and return to Gas to straighten up.</p><p>Complete challenges for '+currency.name+'. Your finish time determines which period counts.</p>')
   }
   let busy=false
   async function guarded(fn){
@@ -217,9 +221,23 @@
       notice('Sound unavailable in this browser.')
     }
   }
-  function engine(enabled){audio?.update(enabled&&sound?r:null)}
+  function engine(enabled){audio?.update(enabled&&sound?r:null,camera.view===CameraView.cockpit)}
   const controls=drivingControls($('hud'))
   const camera=cameraControls($('camera'),showScene)
+  const keyHints=$('keys').textContent
+  const pad=gamepadControls({
+    driving:()=>mode==='run'||mode==='count',
+    camera,pause,
+    hint:on=>{$('keys').textContent=on?'Stick Steer · RT Gas · LT Brake · A Drift · Y Camera · RB Look back · Menu Pause':keyHints},
+    choose:n=>{if(mode==='menu'&&!dialog.open)choose(n)},
+    toggle(){
+      if(busy)return
+      if(mode==='paused')resume()
+      else if(mode==='run'||mode==='count')pause()
+      else if(mode==='menu'&&!dialog.open)$('start').click()
+      else if(active==='Result'&&dialog.querySelector('[data-do=retry]'))menu()
+    }
+  })
   const speedLabel=$('speed').querySelector('b')
   const revBar=$('tach').firstElementChild
   function menu(){
@@ -234,7 +252,7 @@
       const start=await api('start',{name:account.name,track:route,car:p.car,mode:format})
       ticket=start.ticket
     }
-    controls.clear();camera.clear();close()
+    controls.clear();camera.clear();pad.clear();close()
     r=Drift.race(route,p.car,format);frames=[]
     for(const id of ['position','leaderOne','leaderTwo','passes'])$(id).hidden=!r.traffic
     mode='count';clockStart=performance.now();acc=0
@@ -252,7 +270,7 @@
   function pause(){
     if(mode!=='run'&&mode!=='count')return
     cancelAnimationFrame(animation)
-    controls.clear();camera.clear();engine(false);mode='paused'
+    controls.clear();camera.clear();pad.clear();engine(false);mode='paused'
     panel('Paused','Paused','<p>'+tracks[route].name+' · '+cars[p.car].name+'</p><div class="actions">'+btn('resume','Resume',true)+btn('retry','Restart')+btn('menu','Exit run')+'</div>',false)
   }
   function resume(){
@@ -278,10 +296,13 @@
     }
     let message=''
     if(r.cooldown>0)message=r.impact+'  +2 s'
+    else if(r.brakeCue)message=(r.cornerSide<0?'Left':'Right')+' · Slow to '+r.cornerSpeed+' km/h'
     else if(r.braking)message='Braking'
     else if(r.drifting)message='Drift · '+Math.floor(r.drift)+' m'
-    else if(controls.mask&16)message='Drift from '+Drift.driftSpeed+' km/h'
-    else if(r.v<.1&&mode==='run')message=$('touch').offsetWidth?'Hold Gas to drive':'Hold ↑ or W to drive'
+    else if(controls.mask&16||pad.drifting)message='Drift from '+Drift.driftSpeed+' km/h'
+    else if(r.v<.1&&mode==='run')message=pad.connected?'Hold RT or W to drive':$('touch').offsetWidth?'Hold Gas to drive':'Hold ↑ or W to drive'
+    $('hud').classList.toggle('advisory',r.brakeCue&&r.cooldown<=0)
+    $('feedback').classList.toggle('left',r.cornerSide<0)
     $('feedback').textContent=message
   }
   function loop(now){
@@ -294,7 +315,7 @@
       acc+=Math.min(.25,Math.max(0,(now-last)/1000))
       last=now
       while(acc>=1/Drift.hz&&!r.done){
-        const mask=controls.sample()
+        const mask=pad.sample(controls.sample())
         // First throttle input starts the clock. Keep every sample after launch.
         if(r.frame||(mask&4)){
           frames.push(mask)
@@ -315,7 +336,7 @@
   }
   function streetResult(track){
     if(!r.traffic)return ''
-    const {place,passes,contacts,cars}=r.traffic
+    const {place,passes,contacts,cars,finish}=r.traffic
     const finished=r.s>=track.length
     const position=finished?['','1st','2nd','3rd'][place]+' of 3':'Did not finish'
     const count=(n,label)=>n+' '+label+(n===1?'':'s')
@@ -323,8 +344,8 @@
     // have a finish time, so show the remaining distance for those cars.
     const order=(a,b)=>a.finish&&b.finish?a.finish-b.finish:b.s-a.s
     const margins=finished?cars.slice(0,2).sort(order).map(c=>{
-      const gap=c.finish===r.frame?'photo finish':c.finish?
-        ((r.frame-c.finish)/Drift.hz).toFixed(2)+' s ahead':Math.ceil(track.length-c.s)+' m behind'
+      const gap=c.finish&&Math.abs(finish-c.finish)<1?'photo finish':c.finish?
+        ((finish-c.finish)/Drift.hz).toFixed(2)+' s ahead':Math.ceil(track.length-c.s)+' m behind'
       return '<span class="rival'+c.id+'">'+RoadTraffic.rivals[c.id].name+' · '+gap+'</span>'
     }).join(''):''
     return '<div class="finishLine"><strong>'+position+'</strong> · '+count(passes,'overtake')+' · '+

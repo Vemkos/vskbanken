@@ -1,21 +1,25 @@
 'use strict'
+const CameraView=Object.freeze({chase:0,low:1,hood:2,cockpit:3,rear:4})
 // Looking back is momentary. Keep the selected driving view, even if the
 // browser cancels a touch or the driver pauses while looking behind.
 function cameraControls(button,refresh){
-  const labels=['Chase','Low chase','Hood']
-  let selected=0,key=false,held=false,pointer=null,timer
+  const labels=['Chase','Low chase','Hood','Cockpit']
+  const rearButtons=new Set()
+  let selected=CameraView.chase,held=false,pointer=null,timer
   function update(){
-    const rear=key||held
+    const rear=rearButtons.size>0||held
     button.setAttribute('aria-pressed',String(rear))
     button.title=rear?'Rear view':labels[selected]+' · Change camera (C) · Hold to look back (V)'
+    button.setAttribute('aria-label',button.title)
     refresh()
   }
   function cycle(){selected=(selected+1)%labels.length;update()}
   function clear(){
     clearTimeout(timer)
     pointer=null
-    const changed=held||key
-    held=key=false
+    const changed=held||rearButtons.size
+    rearButtons.clear()
+    held=false
     if(changed)update()
   }
   button.addEventListener('pointerdown',e=>{
@@ -38,8 +42,91 @@ function cameraControls(button,refresh){
   button.addEventListener('click',e=>{if(!e.detail)cycle()})
   return {
     clear,cycle,
-    look(down){if(key!==down){key=down;update()}},
-    get view(){return key||held?3:selected}
+    look(down,source='keyboard'){
+      if(rearButtons.has(source)===down)return
+      if(down)rearButtons.add(source)
+      else rearButtons.delete(source)
+      update()
+    },
+    get view(){return rearButtons.size||held?CameraView.rear:selected}
+  }
+}
+
+// Poll standard-mapped controllers only while one is connected. Steering
+// and triggers are quantised by the same engine that validates the replay.
+function gamepadControls({driving,camera,toggle,choose,pause,hint}){
+  const last=new Uint8Array(16)
+  const dead=(n,zone)=>Math.max(0,(n-zone)/(1-zone))
+  let frame,slot=null,steer=0,gas=0,brake=0,drift=false,tap=false,used=false
+  function clear(){
+    steer=gas=brake=0
+    drift=tap=used=false
+    camera.look(false,'pad')
+  }
+  function disconnect(){
+    if(slot===null)return
+    slot=null
+    last.fill(0)
+    if(used&&driving())pause()
+    clear()
+    hint(false)
+  }
+  function schedule(){
+    if(!frame&&!document.hidden&&navigator.getGamepads)frame=requestAnimationFrame(poll)
+  }
+  function poll(){
+    frame=null
+    let pads
+    // An embedded browser may disable the Gamepad API.
+    try{pads=navigator.getGamepads()}catch{disconnect();return}
+    if(slot!==null&&!pads[slot]?.connected)disconnect()
+    if(slot===null){
+      const pad=Array.from(pads).find(p=>p?.connected&&p.mapping==='standard')
+      if(!pad)return
+      slot=pad.index
+      hint(true)
+    }
+    const pad=pads[slot]
+    schedule()
+    const held=i=>!!pad.buttons[i]?.pressed
+    const pressed=i=>{
+      const down=held(i),edge=down&&!last[i]
+      last[i]=down
+      return edge
+    }
+    const slide=pressed(0),cycle=pressed(3),menu=pressed(9),left=pressed(14),right=pressed(15)
+    if(!document.hasFocus()||document.hidden){clear();return}
+    if(menu)toggle()
+    if(!driving()){
+      clear()
+      if(left||right)choose(left?-1:1)
+      return
+    }
+    if(cycle)camera.cycle()
+    camera.look(held(5),'pad')
+    const axis=pad.axes[0]||0
+    const x=dead(Math.abs(axis),.14)
+    steer=Math.sign(axis)*x*(.54+.46*x)
+    gas=dead(pad.buttons[7]?.value||0,.05)
+    brake=dead(pad.buttons[6]?.value||0,.05)
+    drift=held(0)
+    if(slide)tap=true
+    if(steer||gas||brake||drift||held(5)||cycle)used=true
+  }
+  window.addEventListener('gamepadconnected',schedule)
+  window.addEventListener('gamepaddisconnected',e=>{if(e.gamepad.index===slot)disconnect()})
+  document.addEventListener('visibilitychange',schedule)
+  schedule()
+  return {
+    clear,
+    get connected(){return slot!==null},
+    get drifting(){return drift},
+    sample(bits){
+      if(slot===null)return bits
+      const input=Drift.analog(bits|(drift||tap?16:0),steer,gas,brake)
+      tap=false
+      return input
+    }
   }
 }
 
